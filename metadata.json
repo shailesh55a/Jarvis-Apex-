@@ -1,0 +1,6 @@
+{
+  "name": "JARVIS APEX QUANT TERMINAL",
+  "description": "Fail-closed quantitative and scalping paper-trading terminal PWA with 15-gate APEX ULTRA evaluation, ScalpPro 1-tap ticket, Dash AI natural-language risk guardrails, realistic Indian F&O/MCX cost modeling, adaptive learning, and SHA-256 hash-chained audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
