@@ -52,49 +52,50 @@ export const AuthGate: React.FC<AuthGateProps> = ({onAuthenticated}) => {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#0A0B0F] flex items-center justify-center p-3.5 sm:p-4 text-slate-100">
-      <div className="w-full max-w-[420px] rounded-2xl border border-[#232A3B] bg-[#131722] p-5 sm:p-8 shadow-2xl shadow-black/50">
-        <div className="flex items-center gap-3.5 mb-7">
-          <div className="h-11 w-11 rounded-xl bg-[#6C3DF4]/15 border border-[#6C3DF4]/30 flex items-center justify-center">
-            <svg viewBox="0 0 36 36" className="h-6 w-6" fill="none">
-              <path d="M18 5L30 29H24.5L18 16L11.5 29H6L18 5Z" fill="#00C896" />
-              <circle cx="18" cy="25" r="2.2" fill="#6C3DF4" />
-            </svg>
-          </div>
-          <div>
-            <h1 className="font-display text-lg font-bold tracking-tight text-white">
+    <div className="min-h-screen w-full bg-[#F6F7F9] flex items-center justify-center p-4 text-[#1B2430]">
+      <div className="w-full max-w-[420px] rounded-2xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+        <div className="mb-7">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-lg bg-[#4F46E5] text-white flex items-center justify-center font-semibold text-sm">
+              JA
+            </div>
+            <h1 className="text-xl font-semibold tracking-tight text-[#1B2430]">
               JARVIS APEX
             </h1>
-            <p className="text-xs text-slate-400">
-              Quantitative Options &amp; Scalping Terminal
-            </p>
           </div>
+          <p className="mt-2 text-sm text-[#5B6675]">
+            Indian stock &amp; options paper-trading terminal
+          </p>
         </div>
 
         <div className="mb-6">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-            {needsSetup ? <ShieldCheck className="h-4 w-4 text-[#00C896]" /> : <Lock className="h-4 w-4 text-[#6C3DF4]" />}
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#1B2430]">
+            {needsSetup ? (
+              <ShieldCheck className="h-4 w-4 text-[#4F46E5]" />
+            ) : (
+              <Lock className="h-4 w-4 text-[#4F46E5]" />
+            )}
             <span>
               {needsSetup === null
-                ? 'Checking security state...'
+                ? 'Checking account status...'
                 : needsSetup
-                  ? 'Set up your trading account'
-                  : 'Welcome back'}
+                  ? 'Create your account'
+                  : 'Sign in'}
             </span>
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+          <p className="mt-1 text-xs leading-relaxed text-[#5B6675]">
             {needsSetup
-              ? 'Claim your local operator credentials to unlock your ₹1,00,000 paper ledger, risk limits, and tamper-evident audit trail.'
+              ? 'Set up local login to access your ₹1,00,000 paper account, risk limits, and audit trail.'
               : envPasscodeActive
-                ? 'Server ADMIN_PASSCODE is active. Enter your email and configured passcode.'
-                : 'Sign in to continue your paper-trading session. Session tokens stay strictly in memory.'}
+                ? 'Enter your email and configured admin passcode to continue.'
+                : 'Sign in to continue your paper-trading session.'}
           </p>
         </div>
 
         {needsSetup !== null && (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Email Address</label>
+              <label className="block text-xs font-medium text-[#1B2430] mb-1.5">Email address</label>
               <input
                 type="email"
                 required
@@ -102,13 +103,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({onAuthenticated}) => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-xl border border-[#232A3B] bg-[#0A0B0F] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#6C3DF4] focus:outline-none transition"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-sm text-[#1B2430] placeholder:text-[#9CA3AF] focus:border-[#4F46E5] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                {envPasscodeActive ? 'Admin Passcode' : 'Password'}
+              <label className="block text-xs font-medium text-[#1B2430] mb-1.5">
+                {envPasscodeActive ? 'Admin passcode' : 'Password'}
               </label>
               <input
                 type="password"
@@ -118,13 +119,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({onAuthenticated}) => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter password'}
-                className="w-full rounded-xl border border-[#232A3B] bg-[#0A0B0F] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#6C3DF4] focus:outline-none transition"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-sm text-[#1B2430] placeholder:text-[#9CA3AF] focus:border-[#4F46E5] focus:outline-none"
               />
             </div>
 
             {needsSetup && (
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">Confirm Password</label>
+                <label className="block text-xs font-medium text-[#1B2430] mb-1.5">Confirm password</label>
                 <input
                   type="password"
                   required
@@ -133,13 +134,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({onAuthenticated}) => {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter password"
-                  className="w-full rounded-xl border border-[#232A3B] bg-[#0A0B0F] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#6C3DF4] focus:outline-none transition"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-sm text-[#1B2430] placeholder:text-[#9CA3AF] focus:border-[#4F46E5] focus:outline-none"
                 />
               </div>
             )}
 
             {error && (
-              <div className="rounded-xl border border-[#FF5A5F]/30 bg-[#FF5A5F]/10 px-3.5 py-2.5 text-xs text-[#FF8A8E]">
+              <div className="rounded-lg border border-[#DC2626]/25 bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#DC2626]">
                 {error}
               </div>
             )}
@@ -147,7 +148,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({onAuthenticated}) => {
             <button
               type="submit"
               disabled={loading}
-              className="btn-glow-violet btn-sheen w-full rounded-xl bg-[#6C3DF4] px-4 py-3 text-sm font-semibold text-white hover:bg-[#5B2EE5] disabled:opacity-50"
+              className="w-full rounded-lg bg-[#4F46E5] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#4338CA] disabled:opacity-50 transition-colors"
             >
               {loading
                 ? 'Verifying...'
@@ -158,10 +159,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({onAuthenticated}) => {
           </form>
         )}
 
-        <div className="mt-6 pt-4 border-t border-[#232A3B] flex items-center justify-center gap-2 text-[11px] text-slate-500">
-          <span>Paper Capital ₹1,00,000</span>
+        <div className="mt-6 pt-4 border-t border-[#E5E7EB] flex items-center justify-center gap-2 text-xs text-[#5B6675]">
+          <span>SIMULATED / PAPER</span>
           <span aria-hidden="true">·</span>
-          <span>Fail-Closed Default</span>
+          <span>₹1,00,000 Paper Capital</span>
         </div>
       </div>
     </div>

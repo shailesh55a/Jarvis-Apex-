@@ -35,6 +35,7 @@ import {
   listCustomIndicators,
   listSignalMessages,
 } from './signals.js';
+import {getPythonStatus} from './pythonBridge.js';
 import {
   advanceSwingTicks,
   buildDeterministicMonthlyPrediction,
@@ -166,6 +167,8 @@ export class TerminalEngine {
       systemHealth: {
         backend: 'HEALTHY',
         database: 'SQLITE_WAL_READY',
+        pythonBackend: getPythonStatus().status,
+        pythonVersion: getPythonStatus().version,
         upstoxFeed: upstox.status,
         geminiAi: isGeminiConfigured() ? 'CONFIGURED' : 'FALLBACK_ONLY',
         telegramAlerts: isTelegramConfigured() ? 'CONFIGURED' : 'ENV_NOT_SET',

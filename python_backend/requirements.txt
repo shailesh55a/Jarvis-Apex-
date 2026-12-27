@@ -1,0 +1,6 @@
+# JARVIS APEX Python Backend uses Python 3.11 standard library ONLY (zero required pip packages).
+# Optional packages if running standalone outside the AI Studio container:
+# fastapi>=0.110.0
+# uvicorn>=0.27.0
+# numpy>=1.26.0
+# pandas>=2.2.0

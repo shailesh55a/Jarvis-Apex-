@@ -573,7 +573,7 @@ export interface MonthlyProfitPrediction {
   factors: string[];
   rationale: string;
   disclaimer: string;
-  provider: 'gemini-helium' | 'deterministic-quant';
+  provider: 'gemini-helium' | 'python-quant-v1' | 'deterministic-quant';
   badge: DataBadge;
   generatedAt: number;
 }
@@ -602,6 +602,8 @@ export interface TerminalBootstrap {
   systemHealth: {
     backend: 'HEALTHY';
     database: 'SQLITE_WAL_READY';
+    pythonBackend?: 'RUNNING' | 'UNAVAILABLE';
+    pythonVersion?: string | null;
     upstoxFeed: 'CONNECTED' | 'UNAVAILABLE';
     geminiAi: 'CONFIGURED' | 'FALLBACK_ONLY';
     telegramAlerts: 'CONFIGURED' | 'ENV_NOT_SET';

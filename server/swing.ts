@@ -14,6 +14,7 @@ import type {
 } from '../src/types/terminal.js';
 import {appendAuditLog} from './audit.js';
 import {dbAll, dbGet, dbRun} from './db.js';
+import {requestPythonMonthlyPrediction} from './pythonBridge.js';
 import {sendTelegramMessage} from './signals.js';
 
 interface SwingStockSpec {
@@ -871,7 +872,9 @@ export async function generateMonthlyProfitPrediction(
   badge: DataBadge,
   actor: string,
 ): Promise<MonthlyProfitPrediction> {
-  const pred = buildDeterministicMonthlyPrediction(account, swingSignals, backtests, badge);
+  // Persist latest DB state before Python reads SQLite read-only
+  const pyPred = await requestPythonMonthlyPrediction(badge);
+  const pred = pyPred ?? buildDeterministicMonthlyPrediction(account, swingSignals, backtests, badge);
 
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (apiKey.length > 10 && apiKey !== 'MY_GEMINI_API_KEY') {

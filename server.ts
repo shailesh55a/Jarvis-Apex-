@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import {GoogleGenAI} from '@google/genai';
 import crypto from 'crypto';
 import express, {type NextFunction, type Request, type Response} from 'express';
 import fs from 'fs';
@@ -30,6 +31,7 @@ import {
   listSignalMessages,
   markAllSignalsRead,
   saveCustomIndicator,
+  sendTelegramMessage,
 } from './server/signals.js';
 import {
   approveSwingSignal,
@@ -42,6 +44,12 @@ import {
   getLatestMonthlyPrediction,
   listSwingSignals,
 } from './server/swing.js';
+import {
+  fetchPythonJson,
+  getPythonStatus,
+  probePythonHealth,
+  startPythonBackend,
+} from './server/pythonBridge.js';
 import {listBacktests} from './server/backtester.js';
 import type {EiaBlackoutWindow, InstrumentId, MarketRegime, MorningConfirmationRecord, OptionSide} from './src/types/terminal.js';
 
@@ -678,6 +686,178 @@ app.post('/api/swing/prediction', requireAuth, async (req: AuthedRequest, res) =
   }
 });
 
+// ---- Python 3.11 Quant Backend Proxy Routes (localhost-only child process) ----
+app.get('/api/python/health', requireAuth, async (_req, res) => {
+  const health = await probePythonHealth();
+  if (!health) {
+    res.status(503).json({...getPythonStatus(), status: 'unavailable'});
+    return;
+  }
+  res.json(health);
+});
+
+app.get('/api/python/analytics', requireAuth, async (_req, res) => {
+  try {
+    const data = await fetchPythonJson('/py/analytics');
+    res.json(data);
+  } catch (err) {
+    res.status(503).json({error: err instanceof Error ? err.message : 'Python backend unavailable.'});
+  }
+});
+
+app.post('/api/python/swing/predict', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const boot = engine.getBootstrap(req.user!);
+    const data = await fetchPythonJson('/py/swing/predict', {
+      method: 'POST',
+      body: {badge: boot.market.badge},
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(503).json({error: err instanceof Error ? err.message : 'Python backend unavailable.'});
+  }
+});
+
+app.post('/api/python/indicators/compute', requireAuth, async (req, res) => {
+  try {
+    const data = await fetchPythonJson('/py/indicators/compute', {
+      method: 'POST',
+      body: req.body || {},
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(503).json({error: err instanceof Error ? err.message : 'Python backend unavailable.'});
+  }
+});
+
+app.get('/api/python/audit/verify', requireAuth, async (_req, res) => {
+  try {
+    const data = await fetchPythonJson('/py/audit/verify');
+    res.json(data);
+  } catch (err) {
+    res.status(503).json({error: err instanceof Error ? err.message : 'Python backend unavailable.'});
+  }
+});
+
+// ---- Ask Apex AI Assistant (Server-side Gemini Interactions API; zero keys in frontend) ----
+const askApexSchema = z.object({
+  prompt: z.string().min(2).max(1200),
+  mode: z.string().max(40).optional(),
+  snapshot: z.record(z.string(), z.unknown()),
+});
+
+app.post('/api/ask-apex', async (req: Request, res: Response) => {
+  const parsed = askApexSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({error: 'Please enter a valid question (2–1200 characters).'});
+    return;
+  }
+
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    res.status(503).json({
+      error:
+        'Ask Apex live AI chat is unavailable because GEMINI_API_KEY is not configured on the server. All structured tabs (Market Summary, Stock Analysis, Chain Reading, Risk Check, Trade Journal, Screener) work offline with pure calculations.',
+    });
+    return;
+  }
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {headers: {'User-Agent': 'aistudio-build'}},
+    });
+
+    const systemInstruction = [
+      'You are Ask Apex, a concise paper-trading assistant for Indian equity and index markets inside JARVIS APEX.',
+      'Rules:',
+      '1. Ground every single number, price, level, P&L, position, and statistic strictly in the provided JSON snapshot.',
+      '2. Never invent live prices, FII/DII flows, news, or missing indicators. If requested data is not in the snapshot, explicitly state what is missing.',
+      '3. Never promise returns, never give guaranteed predictions, and never claim you placed or can place orders automatically.',
+      '4. Highlight risk management clearly (position size, missing stop-loss, expiry-day risk, daily loss limit, consecutive loss streaks).',
+      '5. Keep answers short, structured, and easy to scan on a mobile screen.',
+      '6. End every response with: "Not financial advice."',
+    ].join('\n');
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      store: false,
+      system_instruction: systemInstruction,
+      input: `Mode: ${parsed.data.mode ?? 'CHAT'}\nUser question: ${parsed.data.prompt}\n\nCurrent simulated app snapshot:\n${JSON.stringify(parsed.data.snapshot)}`,
+      generation_config: {thinking_level: 'low'},
+    });
+
+    const answer = interaction.output_text?.trim();
+    if (!answer) {
+      res.status(502).json({error: 'Ask Apex received an empty response from the model. Please retry.'});
+      return;
+    }
+
+    const missingData = Array.isArray(parsed.data.snapshot.missingDataNotes)
+      ? parsed.data.snapshot.missingDataNotes.map(String)
+      : [];
+
+    res.json({
+      answer,
+      dataUsed: ['Simulated market snapshot', 'Open positions', 'Risk limits', 'Trade journal stats'],
+      missingData,
+    });
+  } catch (err) {
+    console.error('Ask Apex Gemini error:', err);
+    res.status(502).json({
+      error: `Ask Apex AI request failed: ${err instanceof Error ? err.message : 'upstream error'}. Try again or use the structured analysis tabs.`,
+    });
+  }
+});
+
+// ---- Integration Status (Read-only booleans; ZERO secrets ever sent to frontend) ----
+app.get('/api/integrations/status', (_req: Request, res: Response) => {
+  const upstoxToken = (process.env.UPSTOX_ACCESS_TOKEN || '').trim();
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  res.json({
+    upstoxConfigured: upstoxToken.length > 10,
+    telegramConfigured: isTelegramConfigured(),
+    geminiConfigured: geminiKey.length > 10 && geminiKey !== 'MY_GEMINI_API_KEY',
+  });
+});
+
+// ---- Relay Paper Option Signal to Telegram (Server-side Bot API proxy) ----
+const relaySignalSchema = z.object({
+  optionSymbol: z.string().min(2).max(80),
+  underlying: z.string().min(2).max(40),
+  side: z.enum(['BUY', 'SELL']),
+  lots: z.number().int().min(1).max(20),
+  lotSize: z.number().int().min(1).max(5500),
+  entryPrice: z.number().positive(),
+  stopLoss: z.number().positive(),
+  target: z.number().positive(),
+  confidence: z.number().min(0).max(100),
+  reason: z.string().min(2).max(400),
+});
+
+app.post('/api/signals/relay-telegram', async (req: Request, res: Response) => {
+  const parsed = relaySignalSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({status: 'FAILED', detail: 'Invalid signal payload.'});
+    return;
+  }
+  const s = parsed.data;
+  const text = [
+    `[JARVIS APEX — PAPER SIGNAL]`,
+    `${s.side} NOW: ${s.optionSymbol}`,
+    `Underlying: ${s.underlying} | Lots: ${s.lots} (${s.lots * s.lotSize} qty)`,
+    `Limit Entry: ₹${s.entryPrice.toFixed(2)}`,
+    `Stop Loss: ₹${s.stopLoss.toFixed(2)}`,
+    `Target (+${Math.round(s.target - s.entryPrice)} pts): ₹${s.target.toFixed(2)}`,
+    `Confidence: ${s.confidence}%`,
+    `Note: ${s.reason}`,
+    `Not financial advice. Approve inside JARVIS APEX to place paper order.`,
+  ].join('\n');
+
+  const out = await sendTelegramMessage(text);
+  res.json(out);
+});
+
 // ---- Boot Server + Vite Middleware ----
 async function start(): Promise<void> {
   await initDatabase();
@@ -686,8 +866,9 @@ async function start(): Promise<void> {
     severity: 'INFO',
     actor: 'SYSTEM',
     action: 'TERMINAL_BOOTED',
-    details: 'JARVIS APEX server initialized (fail-closed UNAVAILABLE default, SQLite ledger ready).',
+    details: 'JARVIS APEX server initialized (fail-closed UNAVAILABLE default, SQLite ledger ready, launching Python 3.11 quant backend).',
   });
+  startPythonBackend();
   engine.start();
 
   const isProd = process.env.NODE_ENV === 'production';

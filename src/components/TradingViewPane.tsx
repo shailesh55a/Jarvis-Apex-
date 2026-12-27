@@ -112,6 +112,7 @@ interface TradingViewPaneProps {
   magnetEnabled?: boolean;
   drawingsVisible?: boolean;
   priceScaleMode?: PriceScaleModeId;
+  onPriceScaleModeChange?: (mode: PriceScaleModeId) => void;
   customPriceLines?: {entry: number | null; sl: number | null; target: number | null};
   heightClass?: string;
   customHeightPx?: number | null;
@@ -185,6 +186,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
   magnetEnabled = false,
   drawingsVisible = true,
   priceScaleMode = 'normal',
+  onPriceScaleModeChange,
   customPriceLines,
   heightClass = 'h-[360px] sm:h-[440px] lg:h-[500px]',
   customHeightPx = null,
@@ -227,6 +229,81 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
     snapshotTaken: boolean;
   } | null>(null);
   const [, setRenderTick] = useState(0);
+  const [autoScaleOn, setAutoScaleOn] = useState(true);
+  const [localScaleMode, setLocalScaleMode] = useState<PriceScaleModeId>(priceScaleMode);
+
+  useEffect(() => {
+    setLocalScaleMode(priceScaleMode);
+  }, [priceScaleMode]);
+
+  const effectiveScaleMode = onPriceScaleModeChange ? priceScaleMode : localScaleMode;
+
+  const handleToggleAutoScale = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    const chart = chartRef.current;
+    if (!chart) return;
+    setAutoScaleOn((prev) => {
+      const next = !prev;
+      chart.priceScale('right').applyOptions({autoScale: next});
+      rsiChartRef.current?.priceScale('right').applyOptions({autoScale: next});
+      return next;
+    });
+  }, []);
+
+  const handleToggleLog = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next: PriceScaleModeId = effectiveScaleMode === 'log' ? 'normal' : 'log';
+    if (onPriceScaleModeChange) {
+      onPriceScaleModeChange(next);
+    } else {
+      setLocalScaleMode(next);
+    }
+  }, [effectiveScaleMode, onPriceScaleModeChange]);
+
+  const handleZoom = useCallback((factor: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const chart = chartRef.current;
+    if (!chart) return;
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!range) return;
+    const center = (range.from + range.to) / 2;
+    const half = Math.max(4, ((range.to - range.from) / 2) * factor);
+    chart.timeScale().setVisibleLogicalRange({from: center - half, to: center + half});
+  }, []);
+
+  const handleFitReset = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.priceScale('right').applyOptions({autoScale: true});
+    chart.timeScale().fitContent();
+    rsiChartRef.current?.priceScale('right').applyOptions({autoScale: true});
+    rsiChartRef.current?.timeScale().fitContent();
+    setAutoScaleOn(true);
+  }, []);
+
+  const handleChartPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const axisWidth = compact ? 56 : 70;
+    if (e.clientX >= rect.right - axisWidth && e.clientY <= rect.bottom - 26) {
+      setAutoScaleOn(false);
+    }
+  }, [compact]);
+
+  const handleChartDoubleClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const axisWidth = compact ? 56 : 70;
+    if (e.clientX >= rect.right - axisWidth) {
+      chartRef.current?.priceScale('right').applyOptions({autoScale: true});
+      setAutoScaleOn(true);
+    } else if (e.clientY >= rect.bottom - 28) {
+      chartRef.current?.timeScale().fitContent();
+    }
+  }, [compact]);
 
   const emitHistoryState = useCallback(() => {
     onUndoRedoStateChange?.({
@@ -355,58 +432,69 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
 
     const chart = createChart(el, {
       layout: {
-        background: {type: ColorType.Solid, color: '#0B0E14'},
-        textColor: '#9CA3AF',
-        fontFamily: 'JetBrains Mono, monospace',
+        background: {type: ColorType.Solid, color: '#FFFFFF'},
+        textColor: '#5B6675',
+        fontFamily: 'Inter, system-ui, sans-serif',
         fontSize: compact ? 9 : 10,
       },
       grid: {
-        vertLines: {color: '#141926'},
-        horzLines: {color: '#141926'},
+        vertLines: {color: '#F1F3F6'},
+        horzLines: {color: '#F1F3F6'},
       },
       rightPriceScale: {
-        borderColor: '#1E222D',
+        borderColor: '#E5E7EB',
+        autoScale: true,
+        minimumWidth: compact ? 52 : 66,
         scaleMargins: {top: 0.12, bottom: overlays.volume ? 0.22 : 0.08},
       },
       timeScale: {
-        borderColor: '#1E222D',
+        borderColor: '#E5E7EB',
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: compact ? 2 : 5,
-        barSpacing: compact ? 6 : 8,
+        rightOffset: compact ? 3 : 8,
+        barSpacing: compact ? 6 : 9,
+        minBarSpacing: 1.5,
+        fixLeftEdge: false,
+        fixRightEdge: false,
       },
       crosshair: {
-        vertLine: {color: '#3B82F6', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#1E293B'},
-        horzLine: {color: '#3B82F6', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#1E293B'},
+        vertLine: {color: '#3B82F6', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#1B2430'},
+        horzLine: {color: '#3B82F6', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#1B2430'},
       },
       width: el.clientWidth || 320,
       height: el.clientHeight || 360,
-      handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
-      handleScale: {axisPressedMouseMove: true, mouseWheel: true, pinch: true},
+      handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true},
+      handleScale: {
+        axisPressedMouseMove: {time: true, price: true},
+        axisDoubleClickReset: {time: true, price: true},
+        mouseWheel: true,
+        pinch: true,
+      },
+      kineticScroll: {touch: true, mouse: true},
     });
 
     let mainSeries: ISeriesApi<'Candlestick' | 'Line' | 'Area' | 'Bar'>;
     if (chartType === 'candles' || chartType === 'heikin-ashi') {
       mainSeries = chart.addSeries(CandlestickSeries, {
-        upColor: '#00C087',
-        downColor: '#FF4D4F',
+        upColor: '#16A34A',
+        downColor: '#DC2626',
         borderVisible: false,
-        wickUpColor: '#00C087',
-        wickDownColor: '#FF4D4F',
+        wickUpColor: '#16A34A',
+        wickDownColor: '#DC2626',
       });
     } else if (chartType === 'hollow') {
       mainSeries = chart.addSeries(CandlestickSeries, {
         upColor: 'transparent',
-        downColor: '#FF4D4F',
-        borderUpColor: '#00C087',
-        borderDownColor: '#FF4D4F',
-        wickUpColor: '#00C087',
-        wickDownColor: '#FF4D4F',
+        downColor: '#DC2626',
+        borderUpColor: '#16A34A',
+        borderDownColor: '#DC2626',
+        wickUpColor: '#16A34A',
+        wickDownColor: '#DC2626',
       });
     } else if (chartType === 'bars') {
       mainSeries = chart.addSeries(BarSeries, {
-        upColor: '#00C087',
-        downColor: '#FF4D4F',
+        upColor: '#16A34A',
+        downColor: '#DC2626',
       });
     } else if (chartType === 'area') {
       mainSeries = chart.addSeries(AreaSeries, {
@@ -437,7 +525,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
       {key: 'vwap', color: '#E879F9', width: 2, style: LineStyle.Dashed},
       {key: 'bbUpper', color: '#64748B', width: 1, style: LineStyle.Dotted},
       {key: 'bbLower', color: '#64748B', width: 1, style: LineStyle.Dotted},
-      {key: 'supertrend', color: '#00C087', width: 2},
+      {key: 'supertrend', color: '#16A34A', width: 2},
     ];
     const bMap = new Map<string, ISeriesApi<'Line'>>();
     for (const d of builtinDefs) {
@@ -525,22 +613,25 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
   // Keep right price scale margin & mode synced when toggled dynamically
   useEffect(() => {
     const mode =
-      priceScaleMode === 'log'
+      effectiveScaleMode === 'log'
         ? PriceScaleMode.Logarithmic
-        : priceScaleMode === 'percent'
+        : effectiveScaleMode === 'percent'
           ? PriceScaleMode.Percentage
           : PriceScaleMode.Normal;
     chartRef.current?.priceScale('right').applyOptions({
       mode,
       scaleMargins: {top: 0.12, bottom: overlays.volume ? 0.22 : 0.08},
     });
-  }, [overlays.volume, priceScaleMode, chartType]);
+  }, [overlays.volume, effectiveScaleMode, chartType]);
 
   // Reset zoom on user Fit / Reset button click
   useEffect(() => {
     if (fitNonce > 0) {
+      chartRef.current?.priceScale('right').applyOptions({autoScale: true});
       chartRef.current?.timeScale().fitContent();
+      rsiChartRef.current?.priceScale('right').applyOptions({autoScale: true});
       rsiChartRef.current?.timeScale().fitContent();
+      setAutoScaleOn(true);
     }
   }, [fitNonce]);
 
@@ -575,26 +666,32 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
 
     const rsiChart = createChart(el, {
       layout: {
-        background: {type: ColorType.Solid, color: '#0B0E14'},
-        textColor: '#9CA3AF',
-        fontFamily: 'JetBrains Mono, monospace',
+        background: {type: ColorType.Solid, color: '#FFFFFF'},
+        textColor: '#5B6675',
+        fontFamily: 'Inter, system-ui, sans-serif',
         fontSize: 9,
       },
-      grid: {vertLines: {color: '#141926'}, horzLines: {color: '#141926'}},
-      rightPriceScale: {borderColor: '#1E222D', scaleMargins: {top: 0.1, bottom: 0.1}},
-      timeScale: {borderColor: '#1E222D', timeVisible: true, secondsVisible: false},
+      grid: {vertLines: {color: '#F1F3F6'}, horzLines: {color: '#F1F3F6'}},
+      rightPriceScale: {borderColor: '#E5E7EB', autoScale: true, minimumWidth: 66, scaleMargins: {top: 0.1, bottom: 0.1}},
+      timeScale: {borderColor: '#E5E7EB', timeVisible: true, secondsVisible: false, minBarSpacing: 1.5, fixLeftEdge: false, fixRightEdge: false},
       width: el.clientWidth || 320,
       height: 110,
-      handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
-      handleScale: {axisPressedMouseMove: true, mouseWheel: true, pinch: true},
+      handleScroll: {mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true},
+      handleScale: {
+        axisPressedMouseMove: {time: true, price: true},
+        axisDoubleClickReset: {time: true, price: true},
+        mouseWheel: true,
+        pinch: true,
+      },
+      kineticScroll: {touch: true, mouse: true},
     });
     const rsiLine = rsiChart.addSeries(LineSeries, {
       color: '#A78BFA',
       lineWidth: 2,
       priceLineVisible: false,
     });
-    rsiLine.createPriceLine({price: 70, color: '#FF4D4F', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: '70'});
-    rsiLine.createPriceLine({price: 30, color: '#00C087', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: '30'});
+    rsiLine.createPriceLine({price: 70, color: '#DC2626', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: '70'});
+    rsiLine.createPriceLine({price: 30, color: '#16A34A', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: '30'});
     rsiLine.createPriceLine({price: 50, color: '#475569', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: ''});
 
     rsiChart.timeScale().subscribeVisibleLogicalRangeChange(() => {
@@ -821,20 +918,20 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
         priceLinesRef.current.push(ms.createPriceLine({price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title}));
       };
       if (overlays.orb) {
-        addPl(snap.orbHigh, '#00C087', 'ORB H', LineStyle.Dotted);
-        addPl(snap.orbLow, '#FF4D4F', 'ORB L', LineStyle.Dotted);
+        addPl(snap.orbHigh, '#16A34A', 'ORB H', LineStyle.Dotted);
+        addPl(snap.orbLow, '#DC2626', 'ORB L', LineStyle.Dotted);
       }
       if (overlays.fib382) {
         addPl(snap.fib382Level, '#38BDF8', 'Fib 38.2%', LineStyle.Dashed);
       }
       if (overlays.positions && (customEntry !== null || customSl !== null || customTgt !== null)) {
         addPl(customEntry, '#E2E8F0', 'Entry', LineStyle.Solid);
-        addPl(customSl, '#FF4D4F', 'SL', LineStyle.Dashed);
-        addPl(customTgt, '#00C087', 'Target', LineStyle.Dashed);
+        addPl(customSl, '#DC2626', 'SL', LineStyle.Dashed);
+        addPl(customTgt, '#16A34A', 'Target', LineStyle.Dashed);
       } else if (overlays.positions && pos && instrumentId === 'CRUDEOIL') {
         addPl(pos.entryPrice, '#E2E8F0', 'Entry', LineStyle.Solid);
-        addPl(pos.stopLoss, '#FF4D4F', 'SL', LineStyle.Dashed);
-        addPl(pos.target, '#00C087', 'Target', LineStyle.Dashed);
+        addPl(pos.stopLoss, '#DC2626', 'SL', LineStyle.Dashed);
+        addPl(pos.target, '#16A34A', 'Target', LineStyle.Dashed);
       }
       lastPriceLineSigRef.current = sig;
     }
@@ -1068,7 +1165,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
           <line x1={0} y1={a.y} x2="100%" y2={a.y} stroke="transparent" strokeWidth={14} />
           <line x1={0} y1={a.y} x2="100%" y2={a.y} stroke={color} strokeWidth={isSel ? sw + 1 : sw} strokeDasharray={dash ?? '5 3'} />
           <rect x={8} y={a.y - fs - 7} width={pillW} height={fs + 7} rx={4} fill="#0F172A" stroke={isSel ? '#FFFFFF' : color} strokeWidth={isSel ? 1.5 : 1} />
-          <text x={14} y={a.y - 5} fill={color} fontSize={fs} fontWeight={600} fontFamily="JetBrains Mono, monospace">
+          <text x={14} y={a.y - 5} fill={color} fontSize={fs} fontWeight={600} fontFamily="Inter, system-ui, sans-serif">
             {labelTxt}
           </text>
           {isSel && renderHandles(d, {x: 100, y: a.y}, null)}
@@ -1091,7 +1188,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
       return (
         <g key={d.id} opacity={opacity} className={interactiveClass} onClick={selectOnly} onPointerDown={(e) => !isDraft && beginDrag(e, d, 'move')}>
           <rect x={a.x} y={a.y - boxH} width={boxW} height={boxH} rx={6} fill={hexToRgba('#0F172A', 0.92)} stroke={isSel ? '#FFFFFF' : color} strokeWidth={isSel ? Math.max(2, sw) : Math.max(1, sw * 0.7)} />
-          <text x={a.x + 9} y={a.y - 7} fill={color === '#38BDF8' ? '#F1F5F9' : color} fontSize={fs} fontWeight={600} fontFamily="JetBrains Mono, monospace">
+          <text x={a.x + 9} y={a.y - 7} fill={color === '#38BDF8' ? '#1B2430' : color} fontSize={fs} fontWeight={600} fontFamily="Inter, system-ui, sans-serif">
             {text}
           </text>
           {isSel && renderHandles(d, a, null)}
@@ -1106,7 +1203,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
           <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={16} />
           <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={sw} strokeDasharray={dash} />
           {d.label && (
-            <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 8} textAnchor="middle" fill={color} fontSize={fs} fontWeight={600} fontFamily="JetBrains Mono, monospace">
+            <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 8} textAnchor="middle" fill={color} fontSize={fs} fontWeight={600} fontFamily="Inter, system-ui, sans-serif">
               {d.label}
             </text>
           )}
@@ -1134,7 +1231,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
             strokeDasharray={dash}
           />
           {d.label && (
-            <text x={rx + 8} y={ry + fs + 6} fill={color} fontSize={fs} fontWeight={600} fontFamily="JetBrains Mono, monospace">
+            <text x={rx + 8} y={ry + fs + 6} fill={color} fontSize={fs} fontWeight={600} fontFamily="Inter, system-ui, sans-serif">
               {d.label}
             </text>
           )}
@@ -1144,7 +1241,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
     }
     if (d.tool === 'fib' && d.p2) {
       const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-      const colors = ['#94A3B8', '#FBBF24', '#38BDF8', '#00D19A', '#E879F9', '#FB7185', '#94A3B8'];
+      const colors = ['#94A3B8', '#FBBF24', '#38BDF8', '#16A34A', '#E879F9', '#FB7185', '#94A3B8'];
       const x1 = Math.min(a.x, b.x);
       const x2 = Math.max(a.x, b.x, x1 + 90);
       return (
@@ -1164,7 +1261,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
                   strokeWidth={lv === 0.382 || lv === 0.618 ? Math.max(1.8, sw * 0.9) : Math.max(1, sw * 0.6)}
                   strokeDasharray={lv === 0 || lv === 1 ? undefined : dash ?? '4 3'}
                 />
-                <text x={x1 + 5} y={y - 3} fill={colors[idx]} fontSize={Math.max(9, fs - 1)} fontWeight={600} fontFamily="JetBrains Mono, monospace">
+                <text x={x1 + 5} y={y - 3} fill={colors[idx]} fontSize={Math.max(9, fs - 1)} fontWeight={600} fontFamily="Inter, system-ui, sans-serif">
                   {(lv * 100).toFixed(1)}% ({formatNum(pVal, 1)})
                 </text>
               </g>
@@ -1188,8 +1285,8 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
             y={Math.min(a.y, targetY)}
             width={w}
             height={Math.max(4, Math.abs(targetY - a.y))}
-            fill={hexToRgba('#00C087', fillOp)}
-            stroke={isSel ? '#FFFFFF' : '#00C087'}
+            fill={hexToRgba('#16A34A', fillOp)}
+            stroke={isSel ? '#FFFFFF' : '#16A34A'}
             strokeWidth={sw * 0.8}
           />
           <rect
@@ -1197,11 +1294,11 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
             y={Math.min(a.y, slY)}
             width={w}
             height={Math.max(4, Math.abs(slY - a.y))}
-            fill={hexToRgba('#FF4D4F', fillOp)}
-            stroke={isSel ? '#FFFFFF' : '#FF4D4F'}
+            fill={hexToRgba('#DC2626', fillOp)}
+            stroke={isSel ? '#FFFFFF' : '#DC2626'}
             strokeWidth={sw * 0.8}
           />
-          <text x={x + 6} y={a.y - 5} fill="#F8FAFC" fontSize={fs} fontWeight={700} fontFamily="JetBrains Mono, monospace">
+          <text x={x + 6} y={a.y - 5} fill="#1B2430" fontSize={fs} fontWeight={700} fontFamily="Inter, system-ui, sans-serif">
             {d.label ? `${d.label} · ` : ''}{isLong ? 'LONG' : 'SHORT'} R:R 1:{rr.toFixed(2)}
           </text>
           {renderHandles(d, a, b)}
@@ -1231,13 +1328,13 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
             y={ry}
             width={Math.max(4, Math.abs(b.x - a.x))}
             height={Math.max(4, Math.abs(b.y - a.y))}
-            fill={hexToRgba(pos ? '#00C087' : '#FF4D4F', fillOp)}
-            stroke={pos ? '#00C087' : '#FF4D4F'}
+            fill={hexToRgba(pos ? '#16A34A' : '#DC2626', fillOp)}
+            stroke={pos ? '#16A34A' : '#DC2626'}
             strokeWidth={sw * 0.8}
             strokeDasharray="3 3"
           />
-          <rect x={(a.x + b.x) / 2 - pillW / 2} y={(a.y + b.y) / 2 - (fs + 10) / 2} width={pillW} height={fs + 10} rx={5} fill="#0F172A" stroke={pos ? '#00C087' : '#FF4D4F'} />
-          <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 + fs * 0.35} textAnchor="middle" fill={pos ? '#00D19A' : '#FF6B6D'} fontSize={fs} fontWeight={600} fontFamily="JetBrains Mono, monospace">
+          <rect x={(a.x + b.x) / 2 - pillW / 2} y={(a.y + b.y) / 2 - (fs + 10) / 2} width={pillW} height={fs + 10} rx={5} fill="#0F172A" stroke={pos ? '#16A34A' : '#DC2626'} />
+          <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 + fs * 0.35} textAnchor="middle" fill={pos ? '#16A34A' : '#DC2626'} fontSize={fs} fontWeight={600} fontFamily="Inter, system-ui, sans-serif">
             {rText}
           </text>
           {renderHandles(d, a, b)}
@@ -1250,24 +1347,24 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
   return (
     <div
       onClick={onSelectPane}
-      className={`rounded-xl border bg-[#0B0E14] overflow-hidden flex flex-col min-w-0 transition ${
-        selected ? 'border-[#38BDF8]/70 shadow-[0_0_24px_-12px_rgba(56,189,248,0.6)]' : 'border-[#1E222D]'
+      className={`rounded-xl border bg-[#F6F7F9] overflow-hidden flex flex-col min-w-0 transition ${
+        selected ? 'border-[#38BDF8]/70' : 'border-[#E5E7EB]'
       }`}
     >
       {/* TradingView Top OHLCV Legend Header */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[#1E222D] bg-[#0F131C] px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[#E5E7EB] bg-[#F6F7F9] px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-display font-bold text-white whitespace-nowrap">{snap.spec.name}</span>
-          <span className="font-mono text-[10px] text-sky-400 font-semibold">{timeframe}</span>
+          <span className="font-display font-bold text-[#1B2430] whitespace-nowrap">{snap.spec.name}</span>
+          <span className="font-mono text-[10px] text-[#1B2430] font-semibold">{timeframe}</span>
           <HonestyBadge badge={snap.badge} compact />
         </div>
         {displayOhlc && (
           <div className="flex flex-wrap items-center gap-x-2 font-mono tabular-nums text-[10px]">
-            <span className="text-slate-400">O <strong className={upBar ? 'text-[#00C087]' : 'text-[#FF4D4F]'}>{formatNum(displayOhlc.o, 1)}</strong></span>
-            <span className="text-slate-400">H <strong className={upBar ? 'text-[#00C087]' : 'text-[#FF4D4F]'}>{formatNum(displayOhlc.h, 1)}</strong></span>
-            <span className="text-slate-400">L <strong className={upBar ? 'text-[#00C087]' : 'text-[#FF4D4F]'}>{formatNum(displayOhlc.l, 1)}</strong></span>
-            <span className="text-slate-400">C <strong className={upBar ? 'text-[#00C087]' : 'text-[#FF4D4F]'}>{formatNum(displayOhlc.c, 1)}</strong></span>
-            {!compact && <span className="text-slate-500">V {Math.round(displayOhlc.v / 1000)}k</span>}
+            <span className="text-[#5B6675]">O <strong className={upBar ? 'text-[#16A34A]' : 'text-[#DC2626]'}>{formatNum(displayOhlc.o, 1)}</strong></span>
+            <span className="text-[#5B6675]">H <strong className={upBar ? 'text-[#16A34A]' : 'text-[#DC2626]'}>{formatNum(displayOhlc.h, 1)}</strong></span>
+            <span className="text-[#5B6675]">L <strong className={upBar ? 'text-[#16A34A]' : 'text-[#DC2626]'}>{formatNum(displayOhlc.l, 1)}</strong></span>
+            <span className="text-[#5B6675]">C <strong className={upBar ? 'text-[#16A34A]' : 'text-[#DC2626]'}>{formatNum(displayOhlc.c, 1)}</strong></span>
+            {!compact && <span className="text-[#6B7686]">V {Math.round(displayOhlc.v / 1000)}k</span>}
           </div>
         )}
       </div>
@@ -1277,7 +1374,12 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
         className={`relative w-full ${customHeightPx ? '' : heightClass}`}
         style={customHeightPx ? {height: `${customHeightPx}px`} : undefined}
       >
-        <div ref={containerRef} className="w-full h-full" />
+        <div
+          ref={containerRef}
+          onPointerDown={handleChartPointerDown}
+          onDoubleClick={handleChartDoubleClick}
+          className="w-full h-full touch-none select-none"
+        />
 
         {/* Shaded 15m ORB High/Low Opening Range Zone */}
         {snap.badge !== 'UNAVAILABLE' && overlays.orb && snap.orbHigh !== null && snap.orbLow !== null && (() => {
@@ -1290,7 +1392,7 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
           const h = Math.max(2, Math.abs(yL - yH));
           return (
             <div
-              className="pointer-events-none absolute left-0 right-14 bg-[#6C3DF4]/10 border-y border-[#6C3DF4]/30 z-0"
+              className="pointer-events-none absolute left-0 right-14 bg-[#4F46E5]/10 border-y border-[#4F46E5]/30 z-0"
               style={{top, height: h}}
             />
           );
@@ -1321,19 +1423,78 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
         )}
 
         {activeTool !== 'cursor' && !compact && (
-          <div className="pointer-events-none absolute top-2 left-2 z-20 rounded-md bg-[#0F172A]/95 border border-[#38BDF8]/50 px-2.5 py-1 text-[10px] font-mono text-sky-300 shadow-lg">
+          <div className="pointer-events-none absolute top-2 left-2 z-20 rounded-md bg-white/95 border border-[#38BDF8]/50 px-2.5 py-1 text-[10px] font-mono text-[#1B2430] shadow-lg">
             {draftStart ? 'Click second point to finish · Esc cancels' : `Draw ${activeTool.toUpperCase()} — click on chart`}
           </div>
         )}
 
+        {/* Floating TradingView-style Axis Stretch & Zoom Controls */}
+        {snap.badge !== 'UNAVAILABLE' && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`absolute bottom-7 ${compact ? 'right-14' : 'right-[72px]'} z-20 flex items-center gap-0.5 rounded-md border border-[#E5E7EB] bg-white/95 p-0.5 text-[11px]`}
+          >
+            <button
+              type="button"
+              onClick={handleToggleAutoScale}
+              title={autoScaleOn ? 'Auto-scale ON (drag price axis vertically to stretch)' : 'Manual stretch active — click to snap back to Auto'}
+              className={`rounded px-1.5 py-0.5 font-semibold transition ${
+                autoScaleOn
+                  ? 'bg-[#EEF2FF] text-[#4F46E5] border border-[#4F46E5]'
+                  : 'text-[#5B6675] hover:bg-[#F1F3F6] hover:text-[#1B2430] border border-transparent'
+              }`}
+            >
+              A
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleLog}
+              title="Toggle Logarithmic price scale"
+              className={`rounded px-1.5 py-0.5 font-semibold transition ${
+                effectiveScaleMode === 'log'
+                  ? 'bg-[#EEF2FF] text-[#4F46E5] border border-[#4F46E5]'
+                  : 'text-[#5B6675] hover:bg-[#F1F3F6] hover:text-[#1B2430] border border-transparent'
+              }`}
+            >
+              L
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleZoom(0.75, e)}
+              title="Zoom in bars"
+              className="rounded px-1.5 py-0.5 text-[#334155] hover:bg-[#F1F3F6] hover:text-[#1B2430] transition"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleZoom(1.33, e)}
+              title="Zoom out bars"
+              className="rounded px-1.5 py-0.5 text-[#334155] hover:bg-[#F1F3F6] hover:text-[#1B2430] transition"
+            >
+              −
+            </button>
+            {!compact && (
+              <button
+                type="button"
+                onClick={handleFitReset}
+                title="Reset zoom and auto-fit chart"
+                className="rounded px-1.5 py-0.5 text-[#334155] hover:bg-[#F1F3F6] hover:text-[#1B2430] transition"
+              >
+                Fit
+              </button>
+            )}
+          </div>
+        )}
+
         {snap.badge === 'UNAVAILABLE' && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0B0E14]/92 text-center px-4">
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/95 text-center px-4">
             <HonestyBadge badge="UNAVAILABLE" compact />
-            <div className="mt-2 font-display text-xs sm:text-sm font-semibold text-white">
+            <div className="mt-2 font-display text-xs sm:text-sm font-semibold text-[#1B2430]">
               Feed Disconnected
             </div>
-            <p className="mt-1 max-w-xs text-[11px] text-slate-400">
-              Tap <strong className="text-[#00C087]">Play</strong> in the top bar to stream {snap.spec.name}.
+            <p className="mt-1 max-w-xs text-[11px] text-[#5B6675]">
+              Tap <strong className="text-[#16A34A]">Play</strong> in the top bar to stream {snap.spec.name}.
             </p>
           </div>
         )}
@@ -1341,11 +1502,11 @@ export const TradingViewPane: React.FC<TradingViewPaneProps> = ({
 
       {/* Optional Lower RSI(14) Sub-Chart Pane */}
       {overlays.rsi && !compact && snap.badge !== 'UNAVAILABLE' && (
-        <div className="border-t border-[#1E222D] bg-[#0B0E14]">
-          <div className="px-3 py-1 text-[10px] font-mono text-violet-300 bg-[#0F131C]">
+        <div className="border-t border-[#E5E7EB] bg-[#F6F7F9]">
+          <div className="px-3 py-1 text-[10px] font-mono text-[#1B2430] bg-[#F6F7F9]">
             RSI (14)
           </div>
-          <div ref={rsiContainerRef} className="w-full h-[110px]" />
+          <div ref={rsiContainerRef} className="w-full h-[110px] touch-none select-none" />
         </div>
       )}
     </div>

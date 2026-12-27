@@ -206,15 +206,15 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#131722] text-slate-100">
-      <div className="flex items-center justify-between border-b border-[#1E222D] px-3.5 py-2.5">
+    <div className="flex flex-col h-full bg-white text-[#1B2430]">
+      <div className="flex items-center justify-between border-b border-[#E5E7EB] px-3.5 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#6C3DF4]/22 border border-violet-400/50">
-            <Zap className="h-3.5 w-3.5 text-amber-300" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#4F46E5]/22 border border-[#D1D5DB]">
+            <Zap className="h-3.5 w-3.5 text-[#92400E]" />
           </span>
           <div className="min-w-0">
-            <h2 className="font-display text-xs sm:text-sm font-semibold text-white truncate">ScalpPro 1-Tap</h2>
-            <p className="text-[10px] text-slate-400 truncate">JARVIS APEX Quant Execution</p>
+            <h2 className="font-display text-xs sm:text-sm font-semibold text-[#1B2430] truncate">ScalpPro 1-Tap</h2>
+            <p className="text-[10px] text-[#5B6675] truncate">JARVIS APEX Quant Execution</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -222,7 +222,7 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
           {onCloseDrawer && (
             <button
               onClick={onCloseDrawer}
-              className="rounded-md p-1.5 text-slate-400 hover:bg-[#1A1F2E] hover:text-white"
+              className="rounded-md p-1.5 text-[#5B6675] hover:bg-[#F1F3F6] hover:text-[#1B2430]"
               aria-label="Close ticket"
             >
               <X className="h-4 w-4" />
@@ -233,7 +233,7 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
         {/* Instrument Switch */}
-        <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#0B0E14] p-1 border border-[#1E222D]">
+        <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#F6F7F9] p-1 border border-[#E5E7EB]">
           {(['NIFTY', 'BANKNIFTY', 'SENSEX', 'CRUDEOIL'] as InstrumentId[]).map((id) => (
             <button
               key={id}
@@ -243,8 +243,8 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
               }}
               className={`rounded-md py-1.5 text-[10px] font-semibold transition whitespace-nowrap ${
                 instId === id
-                  ? 'bg-[#6C3DF4] text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#4F46E5] text-white'
+                  : 'text-[#5B6675] hover:text-[#1B2430]'
               }`}
             >
               {id === 'BANKNIFTY' ? 'BANKN' : id === 'CRUDEOIL' ? 'CRUDE' : id}
@@ -267,9 +267,9 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
                 className={`btn-tactile h-10 rounded-lg border text-xs font-bold transition ${
                   active
                     ? bullish
-                      ? 'border-[#00C087] bg-[#00C087]/20 text-[#00D19A]'
-                      : 'border-[#FF4D4F] bg-[#FF4D4F]/20 text-[#FF6B6D]'
-                    : 'border-[#1E222D] bg-[#0B0E14] text-slate-400 hover:text-white'
+                      ? 'border-[#16A34A] bg-[#16A34A]/20 text-[#16A34A]'
+                      : 'border-[#DC2626] bg-[#DC2626]/20 text-[#DC2626]'
+                    : 'border-[#E5E7EB] bg-[#F6F7F9] text-[#5B6675] hover:text-[#1B2430]'
                 }`}
               >
                 {bullish ? (isCrude ? 'LONG FUT' : 'BUY CE') : (isCrude ? 'SHORT FUT' : 'BUY PE')}
@@ -279,20 +279,20 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
         </div>
 
         {/* Active Contract + Price Lock + JARVIS APEX Setup */}
-        <div className="rounded-lg border border-[#1E222D] bg-[#0B0E14] p-2.5 space-y-2">
+        <div className="rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] p-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[11px] font-semibold text-white truncate">{symbol}</span>
-            <span className="font-mono text-sm font-bold text-white tabular-nums">
+            <span className="font-mono text-[11px] font-semibold text-[#1B2430] truncate">{symbol}</span>
+            <span className="font-mono text-sm font-bold text-[#1B2430] tabular-nums">
               {entryPrice > 0 ? formatINR(entryPrice) : '—'}
             </span>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-[#1E222D]">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-[#E5E7EB]">
             <button
               onClick={() => setPriceLockedFib((v) => !v)}
               className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-semibold border transition ${
                 priceLockedFib
-                  ? 'border-sky-400/50 bg-sky-500/15 text-sky-300'
-                  : 'border-[#1E222D] bg-[#131722] text-slate-300 hover:text-white'
+                  ? 'border-[#D1D5DB] bg-[#F1F3F6] text-[#1B2430]'
+                  : 'border-[#E5E7EB] bg-white text-[#334155] hover:text-[#1B2430]'
               }`}
               title="Toggle 38.2% Fib Limit vs Market price"
             >
@@ -301,12 +301,12 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
             </button>
             <button
               onClick={applyAiPreset}
-              className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/12 px-2 py-1 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/22 transition"
+              className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/12 px-2 py-1 text-[10px] font-semibold text-[#92400E] hover:bg-amber-500/22 transition"
               title="Apply JARVIS APEX recommended side, Fib entry & 1:2.5 R:R"
             >
               <Sparkles className="h-3 w-3" /> AI Setup
             </button>
-            <span className="text-[10px] font-mono text-slate-400">
+            <span className="text-[10px] font-mono text-[#5B6675]">
               Lot {snap.spec.lotSize}
             </span>
           </div>
@@ -315,10 +315,10 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
         {/* Flexible Lot Presets + Auto-Lot Sizer */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-300 font-medium">Lots ({qty} Qty)</span>
+            <span className="text-[11px] text-[#334155] font-medium">Lots ({qty} Qty)</span>
             <button
               onClick={autoSizeLots}
-              className="inline-flex items-center gap-1 rounded-md border border-[#00C087]/40 bg-[#00C087]/12 px-2 py-0.5 text-[10px] font-semibold text-[#00D19A] hover:bg-[#00C087]/20"
+              className="inline-flex items-center gap-1 rounded-md border border-[#16A34A]/40 bg-[#16A34A]/12 px-2 py-0.5 text-[10px] font-semibold text-[#16A34A] hover:bg-[#16A34A]/20"
             >
               <Calculator className="h-3 w-3" /> Auto-Size
             </button>
@@ -326,7 +326,7 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setLots((l) => Math.max(1, l - 1))}
-              className="h-8 w-8 rounded-lg border border-[#1E222D] bg-[#0B0E14] text-slate-200 font-semibold hover:bg-[#1A1F2E]"
+              className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] text-[#1B2430] font-semibold hover:bg-[#F1F3F6]"
             >
               −
             </button>
@@ -336,11 +336,11 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
               max={10}
               value={lots}
               onChange={(e) => setLots(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
-              className="h-8 flex-1 rounded-lg border border-[#1E222D] bg-[#0B0E14] text-center font-mono text-xs font-semibold text-white tabular-nums"
+              className="h-8 flex-1 rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] text-center font-mono text-xs font-semibold text-[#1B2430] tabular-nums"
             />
             <button
               onClick={() => setLots((l) => Math.min(10, l + 1))}
-              className="h-8 w-8 rounded-lg border border-[#1E222D] bg-[#0B0E14] text-slate-200 font-semibold hover:bg-[#1A1F2E]"
+              className="h-8 w-8 rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] text-[#1B2430] font-semibold hover:bg-[#F1F3F6]"
             >
               +
             </button>
@@ -352,8 +352,8 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
                 onClick={() => setLots(preset)}
                 className={`rounded-md border py-1 font-mono text-[10px] font-semibold transition ${
                   lots === preset
-                    ? 'border-[#6C3DF4] bg-[#6C3DF4]/22 text-white'
-                    : 'border-[#1E222D] bg-[#0B0E14] text-slate-400 hover:text-white'
+                    ? 'border-[#4F46E5] bg-[#4F46E5]/22 text-[#1B2430]'
+                    : 'border-[#E5E7EB] bg-[#F6F7F9] text-[#5B6675] hover:text-[#1B2430]'
                 }`}
               >
                 {preset}L
@@ -363,10 +363,10 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
         </div>
 
         {/* Flexible SL / Target Points Editor + R:R Presets */}
-        <div className="rounded-lg border border-[#1E222D] bg-[#0B0E14] p-2.5 space-y-2">
+        <div className="rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] p-2.5 space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[9.5px] text-rose-400 font-semibold mb-0.5">SL pts (₹{formatNum(stopLoss, 1)})</label>
+              <label className="block text-[9.5px] text-[#DC2626] font-semibold mb-0.5">SL pts (₹{formatNum(stopLoss, 1)})</label>
               <input
                 type="number"
                 step={0.5}
@@ -374,11 +374,11 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
                 placeholder={String(defaultSlPts)}
                 value={customSlPts}
                 onChange={(e) => setCustomSlPts(e.target.value)}
-                className="w-full rounded border border-[#1E222D] bg-[#131722] px-2 py-1 font-mono text-[11px] text-rose-300 placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+                className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 font-mono text-[11px] text-[#DC2626] placeholder:text-[#9CA3AF] focus:border-rose-400 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-[9.5px] text-emerald-400 font-semibold mb-0.5">TGT pts (₹{formatNum(target, 1)})</label>
+              <label className="block text-[9.5px] text-[#16A34A] font-semibold mb-0.5">TGT pts (₹{formatNum(target, 1)})</label>
               <input
                 type="number"
                 step={0.5}
@@ -386,7 +386,7 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
                 placeholder={String(Number((parsedSlPts * rrMult).toFixed(1)))}
                 value={customTgtPts}
                 onChange={(e) => setCustomTgtPts(e.target.value)}
-                className="w-full rounded border border-[#1E222D] bg-[#131722] px-2 py-1 font-mono text-[11px] text-emerald-300 placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 font-mono text-[11px] text-[#16A34A] placeholder:text-[#9CA3AF] focus:border-emerald-400 focus:outline-none"
               />
             </div>
           </div>
@@ -400,8 +400,8 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
                 }}
                 className={`rounded py-0.5 font-mono text-[9.5px] font-semibold border transition ${
                   rrMult === r && customTgtPts === ''
-                    ? 'border-sky-400 bg-sky-500/20 text-sky-300'
-                    : 'border-[#1E222D] bg-[#131722] text-slate-400 hover:text-white'
+                    ? 'border-[#D1D5DB] bg-[#F1F3F6] text-[#1B2430]'
+                    : 'border-[#E5E7EB] bg-white text-[#5B6675] hover:text-[#1B2430]'
                 }`}
               >
                 1:{r}
@@ -411,21 +411,21 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
         </div>
 
         {/* Shield Trailing Stop-Loss + Step Input */}
-        <div className="rounded-lg border border-[#1E222D] bg-[#0B0E14] p-2.5 space-y-2">
+        <div className="rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] p-2.5 space-y-2">
           <button
             onClick={() => setTrailingEnabled((v) => !v)}
             className="w-full flex items-center justify-between text-[11px]"
           >
-            <span className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
-              <Shield className={`h-3.5 w-3.5 ${trailingEnabled ? 'text-[#00C087]' : 'text-slate-500'}`} />
+            <span className="inline-flex items-center gap-1.5 text-[#1B2430] font-medium">
+              <Shield className={`h-3.5 w-3.5 ${trailingEnabled ? 'text-[#16A34A]' : 'text-[#6B7686]'}`} />
               Trailing Stop-Loss
             </span>
-            <span className={`font-mono font-bold text-[10px] ${trailingEnabled ? 'text-[#00D19A]' : 'text-slate-500'}`}>
+            <span className={`font-mono font-bold text-[10px] ${trailingEnabled ? 'text-[#16A34A]' : 'text-[#6B7686]'}`}>
               {trailingEnabled ? 'ON' : 'OFF'}
             </span>
           </button>
           {trailingEnabled && (
-            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+            <div className="flex items-center gap-1.5 text-[10px] text-[#5B6675]">
               <span>SL +</span>
               <input
                 type="number"
@@ -433,7 +433,7 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
                 max={50}
                 value={trailSlStep}
                 onChange={(e) => setTrailSlStep(Math.max(1, Number(e.target.value) || 5))}
-                className="w-11 rounded border border-[#1E222D] bg-[#131722] px-1 py-0.5 text-center font-mono text-white"
+                className="w-11 rounded border border-[#E5E7EB] bg-white px-1 py-0.5 text-center font-mono text-[#1B2430]"
               />
               <span>per</span>
               <input
@@ -442,7 +442,7 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
                 max={100}
                 value={trailGainStep}
                 onChange={(e) => setTrailGainStep(Math.max(2, Number(e.target.value) || 10))}
-                className="w-11 rounded border border-[#1E222D] bg-[#131722] px-1 py-0.5 text-center font-mono text-white"
+                className="w-11 rounded border border-[#E5E7EB] bg-white px-1 py-0.5 text-center font-mono text-[#1B2430]"
               />
               <span>pts gain</span>
             </div>
@@ -450,21 +450,21 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
         </div>
 
         {/* Itemized Indian F&O Charges Preview */}
-        <div className="rounded-lg border border-[#1E222D] bg-[#0B0E14] p-2.5 space-y-1.5 text-[11px]">
+        <div className="rounded-lg border border-[#E5E7EB] bg-[#F6F7F9] p-2.5 space-y-1.5 text-[11px]">
           <button
             onClick={() => setChargesOpen((v) => !v)}
-            className="w-full flex items-center justify-between text-slate-300 font-medium"
+            className="w-full flex items-center justify-between text-[#334155] font-medium"
           >
             <span>Indian F&amp;O Charges Preview</span>
-            <span className="font-mono text-amber-300 tabular-nums">{formatINR(totalCharges)}</span>
+            <span className="font-mono text-[#92400E] tabular-nums">{formatINR(totalCharges)}</span>
           </button>
           {chargesOpen && (
-            <div className="pt-1.5 border-t border-[#1E222D] grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
-              <span>Brokerage (flat)</span><span className="text-right text-slate-200">{formatINR(brokerage)}</span>
-              <span>{isCrude ? 'CTT' : 'STT'}</span><span className="text-right text-slate-200">{formatINR(stt)}</span>
-              <span>Exchange Txn</span><span className="text-right text-slate-200">{formatINR(exchangeFee)}</span>
-              <span>Stamp + SEBI</span><span className="text-right text-slate-200">{formatINR(stampDuty + sebiFee)}</span>
-              <span>GST (18%)</span><span className="text-right text-slate-200">{formatINR(gst)}</span>
+            <div className="pt-1.5 border-t border-[#E5E7EB] grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[10px] text-[#5B6675] tabular-nums">
+              <span>Brokerage (flat)</span><span className="text-right text-[#1B2430]">{formatINR(brokerage)}</span>
+              <span>{isCrude ? 'CTT' : 'STT'}</span><span className="text-right text-[#1B2430]">{formatINR(stt)}</span>
+              <span>Exchange Txn</span><span className="text-right text-[#1B2430]">{formatINR(exchangeFee)}</span>
+              <span>Stamp + SEBI</span><span className="text-right text-[#1B2430]">{formatINR(stampDuty + sebiFee)}</span>
+              <span>GST (18%)</span><span className="text-right text-[#1B2430]">{formatINR(gst)}</span>
             </div>
           )}
         </div>
@@ -472,23 +472,23 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
         {/* Capital / Risk / Reward Summary */}
         <div className="space-y-1 text-[11px] font-mono tabular-nums">
           <div className="flex justify-between">
-            <span className="font-sans text-slate-400">Capital</span>
-            <span className={exceedsCapital ? 'text-[#FF5A5F] font-semibold' : 'text-slate-200'}>
+            <span className="font-sans text-[#5B6675]">Capital</span>
+            <span className={exceedsCapital ? 'text-[#DC2626] font-semibold' : 'text-[#1B2430]'}>
               {formatINR(capitalRequired, 0)} / {formatINR(rules.maxCapitalPerTrade, 0)}
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="font-sans text-slate-400">Max Risk / Reward</span>
+            <span className="font-sans text-[#5B6675]">Max Risk / Reward</span>
             <span>
-              <span className={exceedsRisk ? 'text-[#FF5A5F] font-semibold' : 'text-rose-300'}>-{formatINR(riskAmount, 0)}</span>
-              <span className="text-slate-500 mx-1">/</span>
-              <span className="text-emerald-300">+{formatINR(rewardAmount, 0)}</span>
+              <span className={exceedsRisk ? 'text-[#DC2626] font-semibold' : 'text-[#DC2626]'}>-{formatINR(riskAmount, 0)}</span>
+              <span className="text-[#6B7686] mx-1">/</span>
+              <span className="text-[#16A34A]">+{formatINR(rewardAmount, 0)}</span>
             </span>
           </div>
         </div>
 
         {(feedBlocked || eiaBlocked || killSwitchActive || exceedsCapital || exceedsRisk) && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-[10px] text-amber-200">
+          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-[10px] text-[#92400E]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-400" />
             <span>
               {killSwitchActive
@@ -507,8 +507,8 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
         {feedback && (
           <div className={`rounded-lg border px-2.5 py-2 text-[11px] ${
             feedback.type === 'ok'
-              ? 'border-[#00C087]/35 bg-[#00C087]/10 text-emerald-300'
-              : 'border-[#FF4D4F]/35 bg-[#FF4D4F]/10 text-rose-300'
+              ? 'border-[#16A34A]/35 bg-[#16A34A]/10 text-[#16A34A]'
+              : 'border-[#DC2626]/35 bg-[#DC2626]/10 text-[#DC2626]'
           }`}>
             {feedback.msg}
           </div>
@@ -516,21 +516,21 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
       </div>
 
       {/* BOTH_APPROVAL Bar + Execute CTA */}
-      <div className="border-t border-[#1E222D] p-3 space-y-2 bg-[#0D1017]">
-        <div className="flex items-center justify-between rounded-lg border border-[#1E222D] bg-[#131722] px-2.5 py-1.5 text-[10px]">
-          <span className="inline-flex items-center gap-1.5 text-[#00D19A] font-semibold">
+      <div className="border-t border-[#E5E7EB] p-3 space-y-2 bg-[#F6F7F9]">
+        <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[10px]">
+          <span className="inline-flex items-center gap-1.5 text-[#16A34A] font-semibold">
             <CheckCircle2 className="h-3.5 w-3.5" /> BOTH_APPROVAL Ready
           </span>
-          <span className="font-mono font-bold text-sky-400 tabular-nums">R:R 1:{rrRatio}</span>
+          <span className="font-mono font-bold text-[#1B2430] tabular-nums">R:R 1:{rrRatio}</span>
         </div>
 
         <button
           disabled={!canPlace}
           onClick={handlePlace}
-          className={`btn-sheen w-full h-10 rounded-xl text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed transition ${
+          className={` w-full h-10 rounded-xl text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed transition ${
             side === 'PE' || side === 'SHORT'
-              ? 'btn-glow-red bg-[#FF4D4F] hover:bg-[#FF6466] text-white'
-              : 'btn-glow-green bg-[#00C087] hover:bg-[#00D19A] text-[#051410]'
+              ? ' bg-[#DC2626] hover:bg-[#B91C1C] text-[#1B2430]'
+              : ' bg-[#16A34A] hover:bg-[#16A34A] text-white'
           }`}
         >
           {submitting
@@ -540,7 +540,7 @@ export const ScalpProTicket: React.FC<ScalpProTicketProps> = ({
 
         <button
           onClick={onKillSwitch}
-          className="btn-tactile w-full h-8 rounded-lg border border-[#FF4D4F]/45 bg-[#FF4D4F]/12 text-[11px] font-semibold text-[#FF7D61] hover:bg-[#FF4D4F]/22 flex items-center justify-center gap-1.5 transition"
+          className="btn-tactile w-full h-8 rounded-lg border border-[#DC2626]/45 bg-[#DC2626]/12 text-[11px] font-semibold text-[#DC2626] hover:bg-[#DC2626]/22 flex items-center justify-center gap-1.5 transition"
         >
           <ShieldAlert className="h-3.5 w-3.5" />
           {killSwitchActive ? 'Kill Switch Active' : 'Emergency Kill Switch'}

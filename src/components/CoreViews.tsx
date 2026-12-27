@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   Calendar,
   Pin,
@@ -21,9 +20,9 @@ import type {
 } from '../types/terminal';
 import type {ScalpTicketSelection} from './ScalpProTicket';
 import {type PinnedWatchItem, type WatchlistGroups, WatchlistPanel} from './WatchlistPanel';
-import {HonestyBadge, formatINR, formatNum, formatSignedINR} from './ui/Badges';
+import {HonestyBadge, formatINR, formatISTTime, formatNum, formatSignedINR} from './ui/Badges';
 
-/* 1. HOME — Upstox-inspired clean dashboard */
+/* 1. HOME — Simple, spacious light overview (NIFTY, BANKNIFTY, Today's P&L, Open Positions) */
 export const HomeView: React.FC<{
   account: AccountState;
   rules: RiskRulesConfig;
@@ -33,167 +32,254 @@ export const HomeView: React.FC<{
   onNavigate: (view: ViewId) => void;
   onEnableReplay: () => void;
   onLoadTicket: (sel: ScalpTicketSelection) => void;
-}> = ({account, rules, market, evaluations, positions, onNavigate, onEnableReplay, onLoadTicket}) => {
+  onSelectInstrument: (id: InstrumentId) => void;
+  onClosePosition?: (id: string, fraction: number) => Promise<void>;
+}> = ({
+  account,
+  rules,
+  market,
+  evaluations,
+  positions,
+  onNavigate,
+  onEnableReplay,
+  onLoadTicket,
+  onSelectInstrument,
+  onClosePosition,
+}) => {
+  const [closingId, setClosingId] = useState<string | null>(null);
   const openPos = positions.filter((p) => p.status === 'OPEN');
   const totalEquity = account.startingCapital + account.cumulativePnl + account.unrealizedPnl;
   const dailyNet = account.realizedDailyPnl + account.unrealizedPnl;
-  const profitProgress = Math.min(100, Math.max(0, (account.realizedDailyPnl / rules.dailyProfitTarget) * 100));
-  const stretchProgress = Math.min(100, Math.max(0, (account.realizedDailyPnl / rules.dailyStretchTarget) * 100));
-  const lossProgress = account.realizedDailyPnl < 0
-    ? Math.min(100, (Math.abs(account.realizedDailyPnl) / rules.maxDailyLoss) * 100)
-    : 0;
+  const profitProgress = Math.min(100, Math.max(0, (account.realizedDailyPnl / Math.max(1, rules.dailyProfitTarget)) * 100));
+  const lossProgress =
+    account.realizedDailyPnl < 0
+      ? Math.min(100, (Math.abs(account.realizedDailyPnl) / Math.max(1, rules.maxDailyLoss)) * 100)
+      : 0;
+
+  const handleQuickExit = async (id: string) => {
+    if (!onClosePosition) return;
+    setClosingId(id);
+    try {
+      await onClosePosition(id, 1);
+    } finally {
+      setClosingId(null);
+    }
+  };
 
   return (
-    <div className="space-y-4 sm:space-y-6 w-full min-w-0">
-      {/* Upstox Hero Capital Card */}
-      <section className="hero-ambient rounded-2xl border border-[#232A3B] p-4 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+    <div className="space-y-6 w-full min-w-0">
+      {/* Primary Capital & Today's P&L Card */}
+      <section className="rounded-xl border border-[#E5E7EB] bg-white p-5 sm:p-7">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-5">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span>Paper Portfolio Value</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6675]">
+              <span>Today&apos;s P&amp;L</span>
               <span aria-hidden="true">·</span>
-              <HonestyBadge badge={market.badge} compact />
+              <HonestyBadge badge={market.badge} />
             </div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-2.5 sm:gap-3">
-              <span className="font-display text-2xl sm:text-4xl font-bold tracking-tight tabular-nums text-white">
-                {formatINR(totalEquity, 0)}
+            <div className="mt-2 flex flex-wrap items-baseline gap-3">
+              <span
+                className={`text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums ${
+                  dailyNet > 0 ? 'text-[#16A34A]' : dailyNet < 0 ? 'text-[#DC2626]' : 'text-[#1B2430]'
+                }`}
+              >
+                {formatSignedINR(dailyNet)}
               </span>
-              <span className={`font-mono text-xs sm:text-sm font-semibold tabular-nums ${
-                dailyNet > 0 ? 'text-[#00C896]' : dailyNet < 0 ? 'text-[#FF5A5F]' : 'text-slate-400'
-              }`}>
-                {formatSignedINR(dailyNet)} today
+              <span className="text-sm text-[#5B6675] tabular-nums">
+                Portfolio {formatINR(totalEquity, 0)}
               </span>
             </div>
-            <div className="mt-3 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] sm:text-xs text-slate-400 tabular-nums">
-              <span>Available <strong className="text-slate-100 font-mono">{formatINR(account.availableBalance, 0)}</strong></span>
-              <span>Invested <strong className="text-slate-100 font-mono">{formatINR(account.investedAmount, 0)}</strong></span>
-              <span>Realized <strong className={`font-mono ${account.realizedDailyPnl >= 0 ? 'text-[#00C896]' : 'text-[#FF5A5F]'}`}>{formatSignedINR(account.realizedDailyPnl)}</strong></span>
-              <span>Trades <strong className="text-slate-100 font-mono">{account.tradesToday}/{rules.maxTradesPerDay}</strong></span>
+
+            <div className="mt-5 grid grid-cols-2 sm:flex sm:flex-wrap gap-x-8 gap-y-3 text-sm tabular-nums">
+              <div>
+                <div className="text-xs text-[#5B6675]">Available balance</div>
+                <div className="mt-0.5 font-semibold text-[#1B2430]">{formatINR(account.availableBalance, 0)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[#5B6675]">Capital invested</div>
+                <div className="mt-0.5 font-semibold text-[#1B2430]">{formatINR(account.investedAmount, 0)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[#5B6675]">Realized today</div>
+                <div
+                  className={`mt-0.5 font-semibold ${
+                    account.realizedDailyPnl > 0
+                      ? 'text-[#16A34A]'
+                      : account.realizedDailyPnl < 0
+                        ? 'text-[#DC2626]'
+                        : 'text-[#1B2430]'
+                  }`}
+                >
+                  {formatSignedINR(account.realizedDailyPnl)}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-[#5B6675]">Trades used</div>
+                <div className="mt-0.5 font-semibold text-[#1B2430]">
+                  {account.tradesToday} / {rules.maxTradesPerDay}
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {market.feedMode === 'UNAVAILABLE' ? (
               <button
                 onClick={onEnableReplay}
-                className="btn-glow-violet btn-sheen flex-1 sm:flex-none rounded-xl bg-[#6C3DF4] px-3.5 sm:px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#5B2EE5] whitespace-nowrap"
+                className="rounded-lg bg-[#4F46E5] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#4338CA] transition-colors whitespace-nowrap"
               >
-                Start Replay Simulator
+                Start Simulator
               </button>
             ) : (
               <button
-                onClick={() => onNavigate('apex-ultra')}
-                className="btn-glow-violet btn-sheen flex-1 sm:flex-none justify-center rounded-xl bg-[#6C3DF4] px-3.5 sm:px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#5B2EE5] flex items-center gap-1.5 whitespace-nowrap"
+                onClick={() => onNavigate('workspace')}
+                className="rounded-lg bg-[#4F46E5] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#4338CA] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                15-Gate Matrix <ArrowRight className="h-3.5 w-3.5" />
+                Open Trade Desk <ArrowRight className="h-4 w-4" />
               </button>
             )}
             <button
-              onClick={() => onNavigate('option-chain')}
-              className="btn-tactile flex-1 sm:flex-none rounded-xl border border-[#232A3B] bg-[#0A0B0F]/80 px-3.5 sm:px-4 py-2.5 text-xs font-semibold text-slate-200 hover:border-[#6C3DF4]/60 hover:text-white whitespace-nowrap"
+              onClick={() => onNavigate('risk-center')}
+              className="rounded-lg border border-[#E5E7EB] bg-white px-4 py-2.5 text-sm font-medium text-[#1B2430] hover:bg-[#F6F7F9] transition-colors whitespace-nowrap"
             >
-              Option Chain
+              Risk Limits
             </button>
           </div>
         </div>
 
-        {/* Clean inline meters inside hero */}
-        <div className="mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-[#232A3B] grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-          <div className="space-y-1.5 sm:space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs">
-              <span className="text-slate-300 font-medium">Daily Profit Target (Realized Lock)</span>
-              <span className="font-mono tabular-nums text-[#00C896]">
-                {formatINR(rules.dailyProfitTarget, 0)} · {formatINR(rules.dailyStretchTarget, 0)}
+        {/* Simple inline daily limit progress */}
+        <div className="mt-6 pt-5 border-t border-[#E5E7EB] grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[#1B2430]">Daily profit target</span>
+              <span className="text-[#5B6675] tabular-nums">
+                {formatINR(rules.dailyProfitTarget, 0)} lock
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0A0B0F]">
-              <div className="h-full rounded-full bg-[#00C896] bar-glow-green transition-all duration-300" style={{width: `${profitProgress}%`}} />
+            <div className="h-2 w-full rounded-full bg-[#F1F3F6] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#16A34A] transition-all duration-300"
+                style={{width: `${profitProgress}%`}}
+              />
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
-              <span>{account.dailyProfitLockActive ? 'Profit lock active — open winners keep trailing' : `${Math.round(profitProgress)}% to daily lock`}</span>
-              <span>{Math.round(stretchProgress)}% stretch</span>
+            <div className="text-xs text-[#5B6675] tabular-nums">
+              {account.dailyProfitLockActive
+                ? 'Profit lock is active for today'
+                : `${Math.round(profitProgress)}% reached · Stretch ${formatINR(rules.dailyStretchTarget, 0)}`}
             </div>
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300 font-medium">Daily Loss Guardrail</span>
-              <span className="font-mono tabular-nums text-[#FF5A5F]">Limit −{formatINR(rules.maxDailyLoss, 0)}</span>
+              <span className="font-medium text-[#1B2430]">Daily loss limit</span>
+              <span className="text-[#5B6675] tabular-nums">
+                −{formatINR(rules.maxDailyLoss, 0)} max
+              </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0A0B0F]">
-              <div className="h-full rounded-full bg-[#FF5A5F] bar-glow-red transition-all duration-300" style={{width: `${lossProgress}%`}} />
+            <div className="h-2 w-full rounded-full bg-[#F1F3F6] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#DC2626] transition-all duration-300"
+                style={{width: `${lossProgress}%`}}
+              />
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
-              <span>{account.dailyLossLockActive ? 'Daily loss lock triggered' : `${Math.round(lossProgress)}% used`}</span>
-              <span>Max risk {formatINR(rules.maxRiskPerTrade, 0)}/trade</span>
+            <div className="text-xs text-[#5B6675] tabular-nums">
+              {account.dailyLossLockActive
+                ? 'Daily loss limit reached — new entries paused'
+                : `${Math.round(lossProgress)}% used · Max risk ${formatINR(rules.maxRiskPerTrade, 0)} per trade`}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Upstox Market Cards Row */}
+      {/* Primary Benchmarks: NIFTY 50 & BANK NIFTY */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-sm font-semibold text-white">Indices &amp; Commodities</h2>
-          <button onClick={() => onNavigate('markets')} className="text-xs font-medium text-[#8B6BFF] hover:text-[#A48BFF] flex items-center gap-1">
-            View Markets <ArrowUpRight className="h-3.5 w-3.5" />
+          <h2 className="text-base font-semibold text-[#1B2430]">Key indices</h2>
+          <button
+            onClick={() => onNavigate('markets')}
+            className="text-xs font-medium text-[#4F46E5] hover:text-[#4338CA] whitespace-nowrap"
+          >
+            All markets
           </button>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-          {(['NIFTY', 'BANKNIFTY', 'SENSEX', 'CRUDEOIL'] as InstrumentId[]).map((id) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {(['NIFTY', 'BANKNIFTY'] as InstrumentId[]).map((id) => {
             const snap = market.instruments[id];
             const ev = evaluations[id];
             const isUp = (snap.changePct ?? 0) >= 0;
             return (
               <div
                 key={id}
-                className="card-glow min-w-0 rounded-2xl border border-[#232A3B] bg-[#131722] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3"
+                className="rounded-xl border border-[#E5E7EB] bg-white p-5 sm:p-6 flex flex-col justify-between gap-5"
               >
-                <div className="flex items-start justify-between gap-1.5">
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-semibold text-white truncate">{snap.spec.name}</div>
-                    <div className="text-[10px] sm:text-[11px] text-slate-500 truncate">{snap.spec.exchange} · Lot {snap.spec.lotSize}</div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-[#1B2430]">{snap.spec.name}</div>
+                    <div className="mt-0.5 text-xs text-[#5B6675]">
+                      {snap.spec.exchange} · Lot size {snap.spec.lotSize}
+                      {snap.lastUpdated ? ` · ${formatISTTime(snap.lastUpdated)}` : ''}
+                    </div>
                   </div>
-                  {snap.changePct !== null && (
-                    isUp
-                      ? <TrendingUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#00C896] shrink-0" />
-                      : <TrendingDown className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#FF5A5F] shrink-0" />
-                  )}
+                  {snap.changePct !== null &&
+                    (isUp ? (
+                      <TrendingUp className="h-5 w-5 text-[#16A34A] shrink-0" />
+                    ) : (
+                      <TrendingDown className="h-5 w-5 text-[#DC2626] shrink-0" />
+                    ))}
                 </div>
 
                 <div>
-                  <div className="font-mono text-base sm:text-xl font-semibold tabular-nums text-white truncate">
+                  <div className="text-3xl font-semibold tracking-tight tabular-nums text-[#1B2430]">
                     {snap.spot !== null ? formatNum(snap.spot) : '—'}
                   </div>
-                  <div className={`mt-0.5 font-mono text-[11px] sm:text-xs tabular-nums ${
-                    snap.changePct === null ? 'text-slate-500' : isUp ? 'text-[#00C896]' : 'text-[#FF5A5F]'
-                  }`}>
-                    {snap.changePct !== null ? `${isUp ? '+' : ''}${snap.changePct}%` : 'UNAVAILABLE'}
+                  <div
+                    className={`mt-1 text-sm font-medium tabular-nums ${
+                      snap.changePct === null
+                        ? 'text-[#5B6675]'
+                        : isUp
+                          ? 'text-[#16A34A]'
+                          : 'text-[#DC2626]'
+                    }`}
+                  >
+                    {snap.changePct !== null
+                      ? `${isUp ? '+' : ''}${formatNum(snap.change)} (${isUp ? '+' : ''}${snap.changePct}%)`
+                      : 'Simulator paused — tap Start Simulator'}
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2.5 sm:pt-3 border-t border-[#232A3B] gap-1.5">
-                  <span className={`font-mono text-[10px] sm:text-[11px] font-semibold truncate ${
-                    ev.hasDataUnavailable ? 'text-slate-500' : ev.eligibleForProposal ? 'text-[#00C896]' : 'text-amber-300'
-                  }`}>
-                    {ev.hasDataUnavailable ? 'Offline' : `Score ${ev.strategyScore}`}
-                  </span>
-                  <button
-                    disabled={!ev.suggestedSymbol || !ev.suggestedEntry}
-                    onClick={() => {
-                      if (ev.suggestedSymbol && ev.suggestedEntry && ev.recommendedSide) {
-                        onLoadTicket({
-                          instrumentId: id,
-                          symbol: ev.suggestedSymbol,
-                          side: ev.recommendedSide,
-                          price: ev.suggestedEntry,
-                        });
-                      }
-                    }}
-                    className="btn-tactile rounded-lg bg-[#0A0B0F] border border-[#232A3B] px-3 py-1 text-[11px] font-semibold text-slate-200 hover:border-[#6C3DF4] hover:bg-[#6C3DF4]/15 hover:text-white hover:shadow-[0_0_16px_-4px_rgba(108,61,244,0.6)] disabled:opacity-35"
-                  >
-                    Trade
-                  </button>
+                <div className="pt-4 border-t border-[#E5E7EB] flex items-center justify-between gap-3">
+                  <div className="text-xs text-[#5B6675] tabular-nums">
+                    {ev.hasDataUnavailable
+                      ? 'Waiting for live ticks'
+                      : `Setup score ${ev.strategyScore}/100 · PCR ${snap.pcr ?? '—'}`}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        onSelectInstrument(id);
+                        onNavigate('charts');
+                      }}
+                      className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#1B2430] hover:bg-[#F6F7F9] transition-colors"
+                    >
+                      Chart
+                    </button>
+                    <button
+                      disabled={!ev.suggestedSymbol || !ev.suggestedEntry}
+                      onClick={() => {
+                        if (ev.suggestedSymbol && ev.suggestedEntry && ev.recommendedSide) {
+                          onLoadTicket({
+                            instrumentId: id,
+                            symbol: ev.suggestedSymbol,
+                            side: ev.recommendedSide,
+                            price: ev.suggestedEntry,
+                          });
+                        }
+                      }}
+                      className="rounded-lg bg-[#4F46E5] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#4338CA] disabled:opacity-40 transition-colors"
+                    >
+                      Trade
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -201,85 +287,116 @@ export const HomeView: React.FC<{
         </div>
       </section>
 
-      {/* Split Lower Row: Active Positions + Quick Launch Tools */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 rounded-2xl border border-[#232A3B] bg-[#131722] overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#232A3B] px-5 py-3.5">
-            <h2 className="font-display text-sm font-semibold text-white">Open Positions ({openPos.length}/{rules.maxOpenPositions})</h2>
-            <button onClick={() => onNavigate('positions')} className="text-xs font-medium text-[#8B6BFF] hover:text-[#A48BFF]">
-              Manage
-            </button>
+      {/* Open Positions */}
+      <section className="rounded-xl border border-[#E5E7EB] bg-white overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-[#1B2430]">Open positions</h2>
+            <span className="text-xs text-[#5B6675] tabular-nums">
+              {openPos.length} / {rules.maxOpenPositions}
+            </span>
           </div>
-          {openPos.length === 0 ? (
-            <div className="px-5 py-12 text-center space-y-2">
-              <div className="text-sm font-medium text-slate-300">No active positions</div>
-              <p className="text-xs text-slate-500">
-                Use the 15-Gate Matrix or Option Chain to evaluate high-probability paper entries.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-[#232A3B]">
-              {openPos.map((p) => (
-                <div key={p.id} className="flex items-center justify-between px-5 py-3.5 text-xs">
-                  <div>
-                    <div className="font-mono font-semibold text-white">{p.symbol}</div>
-                    <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-                      Qty {p.qty} · Entry {formatINR(p.entryPrice)} · SL {formatINR(p.stopLoss)} · TGT {formatINR(p.target)}
-                    </div>
-                  </div>
-                  <div className={`font-mono text-sm font-semibold tabular-nums ${p.unrealizedPnl >= 0 ? 'text-[#00C896]' : 'text-[#FF5A5F]'}`}>
-                    {formatSignedINR(p.unrealizedPnl)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <button
+            onClick={() => onNavigate('positions')}
+            className="text-xs font-medium text-[#4F46E5] hover:text-[#4338CA]"
+          >
+            Manage all
+          </button>
         </div>
 
-        <div className="rounded-2xl border border-[#232A3B] bg-[#131722] p-5 space-y-3">
-          <h2 className="font-display text-sm font-semibold text-white">Quick Terminal Tools</h2>
-          <div className="space-y-2">
-            {[
-              {label: 'Dash AI Rule Guardrails', sub: 'Plain-English to validated JSON', view: 'intelligence' as ViewId},
-              {label: 'Live 15-Gate Matrix', sub: 'APEX ULTRA scoring & timers', view: 'apex-ultra' as ViewId},
-              {label: 'Backtesting Replay', sub: 'Walk-forward after Indian charges', view: 'backtesting' as ViewId},
-              {label: 'SHA-256 Audit Chain', sub: 'Verify tamper-evident logs', view: 'audit-logs' as ViewId},
-            ].map((item) => (
-              <button
-                key={item.label}
-                onClick={() => onNavigate(item.view)}
-                className="btn-tactile w-full flex items-center justify-between rounded-xl border border-[#232A3B] bg-[#0A0B0F] px-3.5 py-2.5 text-left hover:border-[#6C3DF4]/60 hover:bg-[#161B2A] hover:shadow-[0_0_18px_-8px_rgba(108,61,244,0.5)]"
-              >
-                <div>
-                  <div className="text-xs font-semibold text-slate-100">{item.label}</div>
-                  <div className="text-[11px] text-slate-500">{item.sub}</div>
-                </div>
-                <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-              </button>
-            ))}
+        {openPos.length === 0 ? (
+          <div className="px-5 py-12 text-center space-y-3">
+            <div className="text-sm font-medium text-[#1B2430]">No open positions</div>
+            <p className="text-xs text-[#5B6675] max-w-sm mx-auto">
+              Use the Trade desk to place a paper order or review setups in Research.
+            </p>
+            <button
+              onClick={() => onNavigate('workspace')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-medium text-[#1B2430] hover:bg-[#F6F7F9]"
+            >
+              Go to Trade <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
-        </div>
-      </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-[#F6F7F9] border-b border-[#E5E7EB] text-xs text-[#5B6675]">
+                <tr>
+                  <th className="px-5 py-3 text-left font-medium">Contract</th>
+                  <th className="px-4 py-3 text-right font-medium">Qty</th>
+                  <th className="px-4 py-3 text-right font-medium">Entry</th>
+                  <th className="px-4 py-3 text-right font-medium">LTP</th>
+                  <th className="px-4 py-3 text-right font-medium">SL / Target</th>
+                  <th className="px-4 py-3 text-right font-medium">P&amp;L</th>
+                  {onClosePosition && <th className="px-5 py-3 text-right font-medium">Action</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E7EB] tabular-nums">
+                {openPos.map((p) => (
+                  <tr key={p.id} className="hover:bg-[#F6F7F9]/60 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="font-semibold text-[#1B2430]">{p.symbol}</div>
+                      <div className="text-xs text-[#5B6675]">
+                        {p.side} · {formatISTTime(p.openedAt)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-[#1B2430]">{p.qty}</td>
+                    <td className="px-4 py-3.5 text-right text-[#1B2430]">{formatINR(p.entryPrice)}</td>
+                    <td className="px-4 py-3.5 text-right text-[#1B2430]">{formatINR(p.currentPrice)}</td>
+                    <td className="px-4 py-3.5 text-right text-xs text-[#5B6675]">
+                      {formatINR(p.stopLoss)} / {formatINR(p.target)}
+                    </td>
+                    <td
+                      className={`px-4 py-3.5 text-right font-semibold ${
+                        p.unrealizedPnl > 0
+                          ? 'text-[#16A34A]'
+                          : p.unrealizedPnl < 0
+                            ? 'text-[#DC2626]'
+                            : 'text-[#1B2430]'
+                      }`}
+                    >
+                      {formatSignedINR(p.unrealizedPnl)}
+                    </td>
+                    {onClosePosition && (
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          disabled={closingId === p.id}
+                          onClick={() => handleQuickExit(p.id)}
+                          className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#1B2430] hover:bg-[#F6F7F9] disabled:opacity-40"
+                        >
+                          {closingId === p.id ? 'Closing...' : 'Exit'}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 };
 
-/* 2. MARKETS */
+/* 2. MARKETS — Secondary benchmarks, India VIX, breadth & global cues */
 export const MarketsView: React.FC<{
   market: MarketOverview;
   onSelectInstrument: (id: InstrumentId) => void;
   onNavigate: (v: ViewId) => void;
 }> = ({market, onSelectInstrument, onNavigate}) => (
-  <div className="space-y-4 sm:space-y-5 w-full min-w-0">
-    <div className="flex flex-wrap items-center justify-between gap-2.5">
-      <div className="min-w-0">
-        <h1 className="font-display text-lg sm:text-xl font-semibold text-white">Markets</h1>
-        <p className="text-[11px] sm:text-xs text-slate-400">Live index benchmarks, MCX Crude Oil, India VIX, NSE breadth &amp; global cues</p>
+  <div className="space-y-6 w-full min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 className="text-lg font-semibold text-[#1B2430]">Markets</h2>
+        <p className="text-sm text-[#5B6675]">
+          Indices, MCX Crude Oil, India VIX, breadth, and global cues
+        </p>
       </div>
       <HonestyBadge badge={market.badge} />
     </div>
 
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {(['NIFTY', 'BANKNIFTY', 'SENSEX', 'CRUDEOIL'] as InstrumentId[]).map((id) => {
         const snap = market.instruments[id];
         const pos = (snap.changePct ?? 0) >= 0;
@@ -290,66 +407,80 @@ export const MarketsView: React.FC<{
               onSelectInstrument(id);
               onNavigate('charts');
             }}
-            className="text-left min-w-0 rounded-2xl border border-[#232A3B] bg-[#131722] p-3 sm:p-4 hover:border-[#6C3DF4]/60 transition"
+            className="text-left rounded-xl border border-[#E5E7EB] bg-white p-5 hover:border-[#4F46E5] transition-colors"
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] sm:text-xs font-semibold text-slate-200 truncate">{snap.spec.name}</span>
-              <span className="text-[10px] text-slate-500 shrink-0">{snap.spec.exchange}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-[#1B2430]">{snap.spec.name}</span>
+              <span className="text-xs text-[#5B6675]">{snap.spec.exchange}</span>
             </div>
-            <div className="mt-2 font-mono text-base sm:text-xl font-semibold tabular-nums text-white truncate">
+            <div className="mt-3 text-2xl font-semibold tabular-nums text-[#1B2430]">
               {snap.spot !== null ? formatNum(snap.spot) : '—'}
             </div>
-            <div className={`mt-1 font-mono text-[11px] sm:text-xs tabular-nums truncate ${
-              snap.changePct === null ? 'text-slate-500' : pos ? 'text-[#00C896]' : 'text-[#FF5A5F]'
-            }`}>
-              {snap.changePct !== null ? `${pos ? '+' : ''}${snap.changePct}% (${pos ? '+' : ''}${formatNum(snap.change)})` : 'UNAVAILABLE'}
+            <div
+              className={`mt-1 text-xs font-medium tabular-nums ${
+                snap.changePct === null ? 'text-[#5B6675]' : pos ? 'text-[#16A34A]' : 'text-[#DC2626]'
+              }`}
+            >
+              {snap.changePct !== null
+                ? `${pos ? '+' : ''}${snap.changePct}% (${pos ? '+' : ''}${formatNum(snap.change)})`
+                : 'Unavailable'}
             </div>
           </button>
         );
       })}
     </div>
 
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-      <div className="rounded-2xl border border-[#232A3B] bg-[#131722] p-4">
-        <div className="text-xs text-slate-400">India VIX</div>
-        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-white">
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+        <div className="text-xs text-[#5B6675]">India VIX</div>
+        <div className="mt-1.5 text-2xl font-semibold tabular-nums text-[#1B2430]">
           {market.indiaVix !== null ? formatNum(market.indiaVix) : '—'}
         </div>
-        <div className="mt-1 text-[11px] text-slate-500">
-          {market.indiaVix === null ? 'Feed disconnected' : market.indiaVix > 21 ? 'Spike regime — option buying cautioned' : 'Normal intraday volatility'}
+        <div className="mt-1 text-xs text-[#5B6675]">
+          {market.indiaVix === null
+            ? 'Feed paused'
+            : market.indiaVix > 21
+              ? 'Elevated volatility — trade smaller size'
+              : 'Normal intraday volatility'}
         </div>
       </div>
-      <div className="rounded-2xl border border-[#232A3B] bg-[#131722] p-4">
-        <div className="text-xs text-slate-400">NSE Advance / Decline</div>
-        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-white">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+        <div className="text-xs text-[#5B6675]">NSE Advance / Decline</div>
+        <div className="mt-1.5 text-2xl font-semibold tabular-nums text-[#1B2430]">
           {market.advances !== null ? `${market.advances} / ${market.declines}` : '—'}
         </div>
-        <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
-          A/D Ratio: {market.adRatio !== null ? market.adRatio : '—'} (&gt;1.2 Bull · &lt;0.8 Bear)
+        <div className="mt-1 text-xs text-[#5B6675] tabular-nums">
+          A/D Ratio: {market.adRatio !== null ? market.adRatio : '—'}
         </div>
       </div>
-      <div className="rounded-2xl border border-[#232A3B] bg-[#131722] p-4">
-        <div className="text-xs text-slate-400">MCX EIA Schedule</div>
-        <div className={`mt-1 text-base font-semibold ${market.eiaBlackoutActive ? 'text-[#FF5A5F]' : 'text-white'}`}>
-          {market.eiaBlackoutActive ? 'BLACKOUT ACTIVE' : 'Clear'}
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+        <div className="text-xs text-[#5B6675]">MCX EIA Schedule</div>
+        <div className="mt-1.5 text-lg font-semibold text-[#1B2430]">
+          {market.eiaBlackoutActive ? 'Blackout Active' : 'Clear'}
         </div>
-        <div className="mt-1 text-[11px] text-slate-500">{market.eiaNextEvent}</div>
+        <div className="mt-1 text-xs text-[#5B6675]">{market.eiaNextEvent}</div>
       </div>
     </div>
 
-    <div className="rounded-2xl border border-[#232A3B] bg-[#131722] overflow-hidden">
-      <div className="border-b border-[#232A3B] px-5 py-3.5 font-display text-sm font-semibold text-white">
-        Global Cues &amp; Benchmarks
+    <div className="rounded-xl border border-[#E5E7EB] bg-white overflow-hidden">
+      <div className="border-b border-[#E5E7EB] px-5 py-3.5 text-sm font-semibold text-[#1B2430]">
+        Global cues &amp; benchmarks
       </div>
-      <div className="divide-y divide-[#232A3B]">
+      <div className="divide-y divide-[#E5E7EB]">
         {market.globalCues.map((cue) => (
-          <div key={cue.label} className="flex items-center justify-between px-5 py-3.5 text-xs hover:bg-[#1A1F2E]/50 transition">
-            <span className="font-medium text-slate-200">{cue.label}</span>
-            <div className="flex items-center gap-5">
-              <span className="font-mono tabular-nums text-white">{cue.value}</span>
-              <span className={`w-16 text-right font-mono tabular-nums ${
-                cue.changePct === null ? 'text-slate-500' : cue.changePct >= 0 ? 'text-[#00C896]' : 'text-[#FF5A5F]'
-              }`}>
+          <div key={cue.label} className="flex items-center justify-between px-5 py-3.5 text-sm hover:bg-[#F6F7F9]/60">
+            <span className="font-medium text-[#1B2430]">{cue.label}</span>
+            <div className="flex items-center gap-6 tabular-nums">
+              <span className="text-[#1B2430]">{cue.value}</span>
+              <span
+                className={`w-16 text-right font-medium ${
+                  cue.changePct === null
+                    ? 'text-[#5B6675]'
+                    : cue.changePct >= 0
+                      ? 'text-[#16A34A]'
+                      : 'text-[#DC2626]'
+                }`}
+              >
                 {cue.changePct !== null ? `${cue.changePct >= 0 ? '+' : ''}${cue.changePct}%` : '—'}
               </span>
             </div>
@@ -360,7 +491,7 @@ export const MarketsView: React.FC<{
   </div>
 );
 
-/* 3. WATCHLIST (Upstox Pro Web numbered 1–5 tabs + hover quick actions) */
+/* 3. WATCHLIST */
 export const WatchlistView: React.FC<{
   market: MarketOverview;
   activeTab: 1 | 2 | 3 | 4 | 5;
@@ -372,18 +503,18 @@ export const WatchlistView: React.FC<{
   onNavigate: (view: ViewId) => void;
   onLoadTicket: (sel: ScalpTicketSelection) => void;
 }> = (props) => (
-  <div className="space-y-3.5 sm:space-y-4 w-full min-w-0">
+  <div className="space-y-4 w-full min-w-0">
     <div>
-      <h1 className="font-display text-lg sm:text-xl font-semibold text-white">Watchlist</h1>
-      <p className="text-[11px] sm:text-xs text-slate-400">
-        Hover any row for instant [B] Buy CE, [S] Buy PE, Pro Chart, Option Chain &amp; Pin controls
+      <h2 className="text-lg font-semibold text-[#1B2430]">Watchlist</h2>
+      <p className="text-sm text-[#5B6675]">
+        Select any instrument to open its chart, option chain, or buy/sell ticket.
       </p>
     </div>
     <WatchlistPanel {...props} />
   </div>
 );
 
-/* 5. OPTION CHAIN (Upstox Pro Web Power Tools + Top-5 Level-2 Depth Drawer) */
+/* 4. OPTION CHAIN — Clean light theme with mobile fit & Level-2 depth */
 export const OptionChainView: React.FC<{
   market: MarketOverview;
   activeInstrument: InstrumentId;
@@ -417,12 +548,8 @@ export const OptionChainView: React.FC<{
       pe: snap.optionChain.find((o) => o.strike === strike && o.side === 'PE'),
     }));
 
-    const peakOi = all.reduce(
-      (m, r) => Math.max(m, r.ce?.oi ?? 0, r.pe?.oi ?? 0),
-      1,
-    );
+    const peakOi = all.reduce((m, r) => Math.max(m, r.ce?.oi ?? 0, r.pe?.oi ?? 0), 1);
 
-    // Compute approximate Max Pain strike
     let bestPainStrike: number | null = null;
     let lowestPain = Infinity;
     for (const cand of strikes) {
@@ -453,93 +580,76 @@ export const OptionChainView: React.FC<{
     return `${(oi / 1000).toFixed(0)}k`;
   };
 
-  const renderDepthPanel = (q: OptionQuote | undefined, label: string, bullSide: boolean) => {
+  const renderDepthPanel = (q: OptionQuote | undefined, label: string) => {
     if (!q) return null;
     const bids = q.depthTop5Bids ?? [];
     const asks = q.depthTop5Asks ?? [];
     const totalBid = bids.reduce((s, b) => s + b.qty, 0);
     const totalAsk = asks.reduce((s, a) => s + a.qty, 0);
     const ratio = totalAsk > 0 ? totalBid / totalAsk : 0;
-    const imbalanceOk = ratio >= 1.3;
 
     return (
-      <div className="rounded-xl border border-[#1E222D] bg-[#0B0E14] p-2.5 sm:p-3 space-y-2 min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] sm:text-[11px]">
-          <span className={`font-mono font-bold truncate ${bullSide ? 'text-[#00B386]' : 'text-[#EB5B3C]'}`}>
+      <div className="rounded-lg border border-[#E5E7EB] bg-white p-3 space-y-2 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[#1B2430]">
             {label}: {q.symbol}
           </span>
-          <span className={`font-mono text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded border whitespace-nowrap ${
-            imbalanceOk
-              ? 'border-[#00B386]/40 bg-[#00B386]/15 text-[#00B386]'
-              : 'border-[#1E222D] bg-[#131722] text-slate-400'
-          }`}>
-            Bid/Ask: {totalAsk > 0 ? `${ratio.toFixed(2)}x` : '—'} {imbalanceOk ? '(PASS)' : ''}
+          <span className="text-[#5B6675] tabular-nums">
+            Bid/Ask ratio: {totalAsk > 0 ? `${ratio.toFixed(2)}x` : '—'}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 font-mono text-[10px] tabular-nums">
+        <div className="grid grid-cols-2 gap-4 text-xs tabular-nums">
           <div>
-            <div className="text-[#00B386] font-semibold mb-1">TOP 5 BIDS ({totalBid})</div>
+            <div className="text-[#16A34A] font-medium mb-1">Top 5 Bids ({totalBid})</div>
             {bids.length === 0 ? (
-              <div className="text-slate-500">Depth unavailable</div>
+              <div className="text-[#5B6675]">Unavailable</div>
             ) : (
               bids.map((lv, i) => (
-                <div key={i} className="flex justify-between py-0.5 border-b border-[#1E222D]/60">
-                  <span className="text-emerald-300">{formatNum(lv.price)}</span>
-                  <span className="text-slate-300">{lv.qty}</span>
+                <div key={i} className="flex justify-between py-1 border-b border-[#E5E7EB]/70">
+                  <span className="text-[#16A34A]">{formatNum(lv.price)}</span>
+                  <span className="text-[#1B2430]">{lv.qty}</span>
                 </div>
               ))
             )}
           </div>
           <div>
-            <div className="text-[#EB5B3C] font-semibold mb-1">TOP 5 ASKS ({totalAsk})</div>
+            <div className="text-[#DC2626] font-medium mb-1">Top 5 Asks ({totalAsk})</div>
             {asks.length === 0 ? (
-              <div className="text-slate-500">Depth unavailable</div>
+              <div className="text-[#5B6675]">Unavailable</div>
             ) : (
               asks.map((lv, i) => (
-                <div key={i} className="flex justify-between py-0.5 border-b border-[#1E222D]/60">
-                  <span className="text-rose-300">{formatNum(lv.price)}</span>
-                  <span className="text-slate-300">{lv.qty}</span>
+                <div key={i} className="flex justify-between py-1 border-b border-[#E5E7EB]/70">
+                  <span className="text-[#DC2626]">{formatNum(lv.price)}</span>
+                  <span className="text-[#1B2430]">{lv.qty}</span>
                 </div>
               ))
             )}
           </div>
         </div>
-        <div className="text-[10px] text-slate-500 font-mono">
-          Spread: {q.spreadPct !== null ? `${q.spreadPct}%` : '—'} · Buildup: {q.buildupTag}
+        <div className="text-[11px] text-[#5B6675]">
+          Spread {q.spreadPct !== null ? `${q.spreadPct}%` : '—'} · {q.buildupTag}
         </div>
       </div>
     );
   };
 
   return (
-    <div className="space-y-2.5 sm:space-y-4 w-full min-w-0 max-w-full overflow-x-hidden">
-      <div className="flex flex-wrap items-start sm:items-center justify-between gap-2 sm:gap-3 min-w-0">
-        <div className="min-w-0 w-full sm:w-auto">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="font-display text-base sm:text-xl font-semibold text-white">Option Chain</h1>
-            <div className="sm:hidden">
-              <HonestyBadge badge={snap.badge} compact />
-            </div>
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] sm:text-xs text-slate-400">
-            <span className="inline-flex items-center gap-1 rounded-md border border-[#1E222D] bg-[#131722] px-1.5 sm:px-2 py-0.5 text-slate-200">
-              PCR <strong className="text-white font-mono ml-0.5">{snap.pcr ?? '—'}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-[#5D20D3]/40 bg-[#5D20D3]/15 px-1.5 sm:px-2 py-0.5 text-purple-200">
-              MP <strong className="font-mono ml-0.5">{maxPain ?? '—'}</strong>
-            </span>
-            <span>S <strong className="text-[#00B386] font-mono">{snap.oiSupportStrike ?? '—'}</strong></span>
-            <span>R <strong className="text-[#EB5B3C] font-mono">{snap.oiResistanceStrike ?? '—'}</strong></span>
+    <div className="space-y-4 w-full min-w-0 max-w-full overflow-x-hidden">
+      <div className="flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-[#1B2430]">Option Chain</h2>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5B6675] tabular-nums">
+            <span>PCR <strong className="text-[#1B2430]">{snap.pcr ?? '—'}</strong></span>
+            <span>Max Pain <strong className="text-[#1B2430]">{maxPain ?? '—'}</strong></span>
+            <span>Support <strong className="text-[#1B2430]">{snap.oiSupportStrike ?? '—'}</strong></span>
+            <span>Resistance <strong className="text-[#1B2430]">{snap.oiResistanceStrike ?? '—'}</strong></span>
+            <span aria-hidden="true">·</span>
+            <HonestyBadge badge={snap.badge} />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
-          <div className="hidden sm:block">
-            <HonestyBadge badge={snap.badge} compact />
-          </div>
-
-          {/* Index Switcher */}
-          <div className="flex items-center gap-0.5 rounded-lg sm:rounded-xl border border-[#1E222D] bg-[#131722] p-0.5 sm:p-1 flex-1 sm:flex-none justify-between">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center rounded-lg border border-[#E5E7EB] bg-white p-0.5">
             {(['NIFTY', 'BANKNIFTY', 'SENSEX'] as InstrumentId[]).map((id) => (
               <button
                 key={id}
@@ -547,8 +657,8 @@ export const OptionChainView: React.FC<{
                   onSelectInstrument(id);
                   setDepthStrike(null);
                 }}
-                className={`flex-1 sm:flex-none rounded-md sm:rounded-lg px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-medium transition whitespace-nowrap ${
-                  instId === id ? 'bg-[#5D20D3] text-white' : 'text-slate-400 hover:text-white'
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  instId === id ? 'bg-[#4F46E5] text-white' : 'text-[#5B6675] hover:text-[#1B2430]'
                 }`}
               >
                 {id === 'BANKNIFTY' ? 'BANKN' : id}
@@ -556,50 +666,41 @@ export const OptionChainView: React.FC<{
             ))}
           </div>
 
-          {/* Expiry Selector */}
-          <label className="inline-flex items-center gap-1 rounded-lg border border-[#1E222D] bg-[#131722] px-2 py-1 text-[10px] sm:text-[11px] text-slate-200 shrink-0">
-            <Calendar className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#A855F7]" />
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-[#1B2430]">
+            <Calendar className="h-3.5 w-3.5 text-[#5B6675]" />
             <select
               value={expiryChoice}
               onChange={(e) => setExpiryChoice(e.target.value as 'CURRENT' | 'NEXT' | 'MONTHLY')}
-              className="bg-transparent text-[10px] sm:text-xs text-white focus:outline-none max-w-[92px] sm:max-w-none"
+              className="bg-transparent text-xs text-[#1B2430] focus:outline-none"
               aria-label="Option expiry"
             >
-              <option value="CURRENT" className="bg-[#131722]">{snap.spec.expiryLabel}</option>
-              <option value="NEXT" className="bg-[#131722]">Next Weekly</option>
-              <option value="MONTHLY" className="bg-[#131722]">Monthly</option>
+              <option value="CURRENT">{snap.spec.expiryLabel}</option>
+              <option value="NEXT">Next Weekly</option>
+              <option value="MONTHLY">Monthly</option>
             </select>
           </label>
 
-          {/* Strike Range Filter */}
-          <div className="inline-flex items-center rounded-lg border border-[#1E222D] bg-[#131722] p-0.5 shrink-0">
+          <div className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-white p-0.5">
             {(['5', '10', 'ALL'] as const).map((r) => (
               <button
                 key={r}
                 onClick={() => setRange(r)}
-                className={`rounded px-1.5 sm:px-2 py-1 text-[10px] font-semibold ${
-                  range === r ? 'bg-[#5D20D3] text-white' : 'text-slate-400 hover:text-white'
+                className={`rounded-md px-2 py-1 text-xs font-medium ${
+                  range === r ? 'bg-[#4F46E5] text-white' : 'text-[#5B6675] hover:text-[#1B2430]'
                 }`}
               >
-                {r === 'ALL' ? 'ALL' : `±${r}`}
+                {r === 'ALL' ? 'All' : `±${r}`}
               </button>
             ))}
           </div>
 
-          {/* Mobile Side Mode Toggle (fits 100% on phone width) */}
-          <div className="inline-flex md:hidden items-center rounded-lg border border-[#1E222D] bg-[#131722] p-0.5 shrink-0 ml-auto">
+          <div className="inline-flex md:hidden items-center rounded-lg border border-[#E5E7EB] bg-white p-0.5">
             {(['BOTH', 'CE', 'PE'] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMobileSide(m)}
-                className={`rounded px-2 py-1 text-[10px] font-semibold ${
-                  mobileSide === m
-                    ? m === 'CE'
-                      ? 'bg-[#00B386]/25 text-[#00B386]'
-                      : m === 'PE'
-                        ? 'bg-[#EB5B3C]/25 text-[#EB5B3C]'
-                        : 'bg-[#5D20D3] text-white'
-                    : 'text-slate-400 hover:text-white'
+                className={`rounded-md px-2 py-1 text-xs font-medium ${
+                  mobileSide === m ? 'bg-[#4F46E5] text-white' : 'text-[#5B6675]'
                 }`}
               >
                 {m}
@@ -607,25 +708,27 @@ export const OptionChainView: React.FC<{
             ))}
           </div>
 
-          {/* Greeks & Columns Toggle (Desktop table) */}
           <div className="relative hidden md:block">
             <button
               onClick={() => setColsOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E222D] bg-[#131722] px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-[#5D20D3]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#1B2430] hover:bg-[#F6F7F9]"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" /> Greeks
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#5B6675]" /> Greeks
             </button>
             {colsOpen && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setColsOpen(false)} />
-                <div className="absolute right-0 mt-1.5 z-40 w-44 rounded-xl border border-[#1E222D] bg-[#131722] p-2 shadow-2xl space-y-1 text-xs">
+                <div className="absolute right-0 mt-1.5 z-40 w-44 rounded-lg border border-[#E5E7EB] bg-white p-2 shadow-lg space-y-1 text-xs">
                   {(['iv', 'delta', 'theta', 'gamma', 'vega', 'spread'] as const).map((k) => (
-                    <label key={k} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-[#1A1F2E] cursor-pointer uppercase text-[11px] text-slate-200">
+                    <label
+                      key={k}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#F6F7F9] cursor-pointer uppercase text-[#1B2430]"
+                    >
                       <input
                         type="checkbox"
                         checked={cols[k]}
                         onChange={() => setCols((prev) => ({...prev, [k]: !prev[k]}))}
-                        className="accent-[#5D20D3]"
+                        className="accent-[#4F46E5]"
                       />
                       {k}
                     </label>
@@ -637,38 +740,36 @@ export const OptionChainView: React.FC<{
         </div>
       </div>
 
-      <div className="rounded-xl sm:rounded-2xl border border-[#1E222D] bg-[#131722] overflow-hidden w-full min-w-0">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white overflow-hidden">
         {rows.length === 0 ? (
-          <div className="px-4 py-12 text-center text-xs text-slate-400">
-            Option chain &amp; Level-2 depth are <strong className="text-[#EB5B3C]">UNAVAILABLE</strong> while broker feed is disconnected. Click <strong>Play</strong> in the top header to inspect live Greeks, OI walls, and Top-5 depth.
+          <div className="px-5 py-12 text-center text-sm text-[#5B6675]">
+            Option chain is unavailable while the simulator is paused. Tap <strong className="text-[#1B2430]">Play</strong> in the top bar to view live strikes and depth.
           </div>
         ) : (
           <>
-            {/* MOBILE COMPACT TABLE: Zero horizontal scrolling on phone screens */}
+            {/* Mobile compact table */}
             <div className="md:hidden w-full">
-              <table className="w-full table-fixed border-collapse text-[10px]">
-                <thead className="border-b border-[#1E222D] bg-[#0B0E14]/60 text-[9px] text-slate-400 uppercase">
+              <table className="w-full table-fixed border-collapse text-[11px]">
+                <thead className="border-b border-[#E5E7EB] bg-[#F6F7F9] text-[#5B6675]">
                   {mobileSide === 'BOTH' ? (
                     <tr>
                       <th className="w-[19%] px-1 py-2 text-right font-medium">CE OI</th>
-                      <th className="w-[22%] px-1 py-2 text-right font-medium text-[#00B386]">CE LTP</th>
-                      <th className="w-[18%] px-0.5 py-2 text-center font-semibold text-white bg-[#0B0E14]">Strike</th>
-                      <th className="w-[22%] px-1 py-2 text-left font-medium text-[#EB5B3C]">PE LTP</th>
+                      <th className="w-[22%] px-1 py-2 text-right font-medium">CE LTP</th>
+                      <th className="w-[18%] px-1 py-2 text-center font-semibold text-[#1B2430]">Strike</th>
+                      <th className="w-[22%] px-1 py-2 text-left font-medium">PE LTP</th>
                       <th className="w-[19%] px-1 py-2 text-left font-medium">PE OI</th>
                     </tr>
                   ) : (
                     <tr>
-                      <th className="w-[24%] px-1.5 py-2 text-left font-semibold text-white bg-[#0B0E14]">Strike</th>
-                      <th className="w-[22%] px-1 py-2 text-right font-medium">OI / Chg</th>
-                      <th className="w-[21%] px-1 py-2 text-right font-medium">IV / Δ</th>
-                      <th className={`w-[23%] px-1 py-2 text-right font-medium ${mobileSide === 'CE' ? 'text-[#00B386]' : 'text-[#EB5B3C]'}`}>
-                        {mobileSide} LTP
-                      </th>
+                      <th className="w-[24%] px-2 py-2 text-left font-semibold text-[#1B2430]">Strike</th>
+                      <th className="w-[22%] px-1 py-2 text-right font-medium">OI</th>
+                      <th className="w-[20%] px-1 py-2 text-right font-medium">IV / Δ</th>
+                      <th className="w-[24%] px-1 py-2 text-right font-medium">{mobileSide} LTP</th>
                       <th className="w-[10%] px-1 py-2 text-center font-medium">Pin</th>
                     </tr>
                   )}
                 </thead>
-                <tbody className="divide-y divide-[#1E222D] font-mono tabular-nums">
+                <tbody className="divide-y divide-[#E5E7EB] tabular-nums">
                   {rows.map(({strike, ce, pe}) => {
                     const isAtm = ce?.moneyness === 'ATM' || pe?.moneyness === 'ATM';
                     const isSup = snap.oiSupportStrike === strike;
@@ -679,73 +780,57 @@ export const OptionChainView: React.FC<{
 
                     if (mobileSide !== 'BOTH') {
                       const q = mobileSide === 'CE' ? ce : pe;
-                      const isCe = mobileSide === 'CE';
-                      const bar = isCe ? ceBar : peBar;
+                      const bar = mobileSide === 'CE' ? ceBar : peBar;
                       return (
                         <React.Fragment key={strike}>
-                          <tr className={`${isAtm ? 'bg-[#5D20D3]/15' : ''}`}>
-                            <td className="px-1.5 py-1.5 bg-[#0B0E14]">
+                          <tr className={isAtm ? 'bg-[#EEF2FF]' : ''}>
+                            <td className="px-2 py-2">
                               <button
                                 onClick={() => setDepthStrike(expanded ? null : strike)}
-                                className="flex flex-col items-start w-full text-left"
+                                className="flex flex-col items-start text-left"
                               >
-                                <span className="font-semibold text-white text-[11px] leading-tight">{strike}</span>
-                                <span className="text-[8px] font-sans font-semibold leading-tight flex gap-1">
-                                  {isAtm && <span className="text-[#A855F7]">ATM</span>}
-                                  {isRes && <span className="text-[#EB5B3C]">RES</span>}
-                                  {isSup && <span className="text-[#00B386]">SUP</span>}
-                                  {!isAtm && !isRes && !isSup && <span className="text-slate-500">Depth</span>}
+                                <span className="font-semibold text-[#1B2430]">{strike}</span>
+                                <span className="text-[10px] text-[#5B6675]">
+                                  {isAtm ? 'ATM' : isRes ? 'RES' : isSup ? 'SUP' : 'Depth'}
                                 </span>
                               </button>
                             </td>
-                            <td className="px-1 py-1.5 text-right relative overflow-hidden">
-                              <div
-                                className={`absolute right-0 top-0.5 bottom-0.5 pointer-events-none ${isCe ? 'bg-[#EB5B3C]/15' : 'bg-[#00B386]/15'}`}
-                                style={{width: `${bar}%`}}
-                              />
-                              <div className="relative text-slate-200 leading-tight">{formatOiShort(q?.oi)}</div>
-                              <div className={`relative text-[8.5px] leading-tight ${(q?.oiChange ?? 0) >= 0 ? (isCe ? 'text-[#EB5B3C]' : 'text-[#00B386]') : 'text-slate-400'}`}>
-                                {q ? `${q.oiChange >= 0 ? '+' : ''}${formatOiShort(q.oiChange)}` : '—'}
-                              </div>
+                            <td className="px-1 py-2 text-right relative">
+                              <div className="absolute right-0 top-1 bottom-1 bg-[#E5E7EB]/60 pointer-events-none" style={{width: `${bar}%`}} />
+                              <span className="relative text-[#1B2430]">{formatOiShort(q?.oi)}</span>
                             </td>
-                            <td className="px-1 py-1.5 text-right text-[9px] text-slate-400 leading-tight">
+                            <td className="px-1 py-2 text-right text-[#5B6675]">
                               <div>{q ? `${q.iv}%` : '—'}</div>
-                              <div className="text-slate-500">{q ? `Δ${q.delta}` : ''}</div>
+                              <div className="text-[10px]">{q ? `Δ${q.delta}` : ''}</div>
                             </td>
-                            <td className="px-1 py-1.5 text-right">
+                            <td className="px-1 py-2 text-right">
                               {q ? (
                                 <button
                                   onClick={() =>
                                     onLoadTicket({instrumentId: instId, symbol: q.symbol, side: mobileSide, price: q.ltp})
                                   }
-                                  className={`w-full rounded-md border px-1 py-1 text-[10px] font-semibold truncate ${
-                                    isCe
-                                      ? 'border-[#00B386]/45 bg-[#00B386]/15 text-[#00B386]'
-                                      : 'border-[#EB5B3C]/45 bg-[#EB5B3C]/15 text-[#EB5B3C]'
-                                  }`}
+                                  className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1 font-semibold text-[#1B2430] hover:border-[#4F46E5]"
                                 >
                                   {formatNum(q.ltp)}
                                 </button>
                               ) : '—'}
                             </td>
-                            <td className="px-0.5 py-1.5 text-center">
+                            <td className="px-1 py-2 text-center">
                               {q && (
                                 <button
-                                  onClick={() =>
-                                    onPinItem({symbol: q.symbol, instrumentId: instId, side: mobileSide, kind: 'OPTIONS'})
-                                  }
-                                  className="rounded p-1 text-slate-400 hover:text-[#A855F7]"
+                                  onClick={() => onPinItem({symbol: q.symbol, instrumentId: instId, side: mobileSide, kind: 'OPTIONS'})}
+                                  className="p-1 text-[#5B6675] hover:text-[#4F46E5]"
                                   aria-label={`Pin ${q.symbol}`}
                                 >
-                                  <Pin className="h-3 w-3 mx-auto" />
+                                  <Pin className="h-3.5 w-3.5 mx-auto" />
                                 </button>
                               )}
                             </td>
                           </tr>
                           {expanded && (
                             <tr>
-                              <td colSpan={5} className="bg-[#0D1017] p-2 border-b border-[#1E222D]">
-                                {renderDepthPanel(q, `${mobileSide} DEPTH`, isCe)}
+                              <td colSpan={5} className="bg-[#F6F7F9] p-2">
+                                {renderDepthPanel(q, `${mobileSide} Depth`)}
                               </td>
                             </tr>
                           )}
@@ -755,72 +840,56 @@ export const OptionChainView: React.FC<{
 
                     return (
                       <React.Fragment key={strike}>
-                        <tr className={`${isAtm ? 'bg-[#5D20D3]/15' : ''}`}>
-                          {/* CE OI */}
-                          <td className="px-1 py-1.5 text-right relative overflow-hidden">
-                            <div className="absolute right-0 top-0.5 bottom-0.5 bg-[#EB5B3C]/15 pointer-events-none" style={{width: `${ceBar}%`}} />
-                            <div className="relative text-slate-200 leading-tight">{formatOiShort(ce?.oi)}</div>
-                            <div className="relative text-[8px] text-slate-400 leading-tight truncate">
-                              {ce ? `Δ${ce.delta}` : ''}
-                            </div>
+                        <tr className={isAtm ? 'bg-[#EEF2FF]' : ''}>
+                          <td className="px-1 py-2 text-right relative overflow-hidden">
+                            <div className="absolute right-0 top-1 bottom-1 bg-[#E5E7EB]/60 pointer-events-none" style={{width: `${ceBar}%`}} />
+                            <div className="relative text-[#1B2430]">{formatOiShort(ce?.oi)}</div>
+                            <div className="relative text-[10px] text-[#5B6675]">{ce ? `Δ${ce.delta}` : ''}</div>
                           </td>
-                          {/* CE LTP */}
-                          <td className="px-1 py-1.5 text-right">
+                          <td className="px-1 py-2 text-right">
                             {ce ? (
                               <button
-                                onClick={() =>
-                                  onLoadTicket({instrumentId: instId, symbol: ce.symbol, side: 'CE', price: ce.ltp})
-                                }
-                                className="w-full rounded border border-[#00B386]/45 bg-[#00B386]/15 px-1 py-1 font-semibold text-[#00B386] text-[10px] leading-tight truncate"
+                                onClick={() => onLoadTicket({instrumentId: instId, symbol: ce.symbol, side: 'CE', price: ce.ltp})}
+                                className="w-full rounded border border-[#E5E7EB] bg-white px-1 py-1 font-semibold text-[#1B2430] hover:border-[#4F46E5]"
                               >
                                 {formatNum(ce.ltp)}
                               </button>
                             ) : '—'}
                           </td>
-                          {/* Strike */}
-                          <td className="px-0.5 py-1.5 text-center bg-[#0B0E14]">
+                          <td className="px-0.5 py-2 text-center bg-[#F6F7F9]">
                             <button
                               onClick={() => setDepthStrike(expanded ? null : strike)}
-                              className="w-full flex flex-col items-center justify-center"
-                              title="Tap for Top-5 Depth"
+                              className="w-full flex flex-col items-center"
                             >
-                              <span className="font-semibold text-white text-[10.5px] leading-tight">{strike}</span>
-                              <span className="text-[7.5px] font-sans font-semibold leading-tight flex items-center gap-0.5">
-                                {isAtm && <span className="text-[#A855F7]">ATM</span>}
-                                {isRes && <span className="text-[#EB5B3C]">RES</span>}
-                                {isSup && <span className="text-[#00B386]">SUP</span>}
-                              </span>
+                              <span className="font-semibold text-[#1B2430]">{strike}</span>
+                              {(isAtm || isRes || isSup) && (
+                                <span className="text-[10px] text-[#4F46E5]">
+                                  {isAtm ? 'ATM' : isRes ? 'RES' : 'SUP'}
+                                </span>
+                              )}
                             </button>
                           </td>
-                          {/* PE LTP */}
-                          <td className="px-1 py-1.5 text-left">
+                          <td className="px-1 py-2 text-left">
                             {pe ? (
                               <button
-                                onClick={() =>
-                                  onLoadTicket({instrumentId: instId, symbol: pe.symbol, side: 'PE', price: pe.ltp})
-                                }
-                                className="w-full rounded border border-[#EB5B3C]/45 bg-[#EB5B3C]/15 px-1 py-1 font-semibold text-[#EB5B3C] text-[10px] leading-tight truncate"
+                                onClick={() => onLoadTicket({instrumentId: instId, symbol: pe.symbol, side: 'PE', price: pe.ltp})}
+                                className="w-full rounded border border-[#E5E7EB] bg-white px-1 py-1 font-semibold text-[#1B2430] hover:border-[#4F46E5]"
                               >
                                 {formatNum(pe.ltp)}
                               </button>
                             ) : '—'}
                           </td>
-                          {/* PE OI */}
-                          <td className="px-1 py-1.5 text-left relative overflow-hidden">
-                            <div className="absolute left-0 top-0.5 bottom-0.5 bg-[#00B386]/15 pointer-events-none" style={{width: `${peBar}%`}} />
-                            <div className="relative text-slate-200 leading-tight">{formatOiShort(pe?.oi)}</div>
-                            <div className="relative text-[8px] text-slate-400 leading-tight truncate">
-                              {pe ? `Δ${pe.delta}` : ''}
-                            </div>
+                          <td className="px-1 py-2 text-left relative overflow-hidden">
+                            <div className="absolute left-0 top-1 bottom-1 bg-[#E5E7EB]/60 pointer-events-none" style={{width: `${peBar}%`}} />
+                            <div className="relative text-[#1B2430]">{formatOiShort(pe?.oi)}</div>
+                            <div className="relative text-[10px] text-[#5B6675]">{pe ? `Δ${pe.delta}` : ''}</div>
                           </td>
                         </tr>
                         {expanded && (
                           <tr>
-                            <td colSpan={5} className="bg-[#0D1017] p-2 border-b border-[#1E222D]">
-                              <div className="space-y-2">
-                                {renderDepthPanel(ce, 'CE DEPTH', true)}
-                                {renderDepthPanel(pe, 'PE DEPTH', false)}
-                              </div>
+                            <td colSpan={5} className="bg-[#F6F7F9] p-2 space-y-2">
+                              {renderDepthPanel(ce, 'CE Depth')}
+                              {renderDepthPanel(pe, 'PE Depth')}
                             </td>
                           </tr>
                         )}
@@ -829,32 +898,32 @@ export const OptionChainView: React.FC<{
                   })}
                 </tbody>
               </table>
-              <div className="border-t border-[#1E222D] bg-[#0B0E14]/50 px-2.5 py-1.5 text-[9.5px] text-slate-500 text-center">
-                Tap any LTP to trade · Tap Strike for Top-5 Depth · Use CE/PE toggle for IV &amp; Pin
+              <div className="border-t border-[#E5E7EB] bg-[#F6F7F9] px-3 py-2 text-[11px] text-[#5B6675] text-center">
+                Tap price to trade · Tap strike for Top-5 depth
               </div>
             </div>
 
-            {/* DESKTOP FULL OPTION CHAIN TABLE */}
+            {/* Desktop table */}
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="border-b border-[#1E222D] text-[10px] text-slate-400">
+                <thead className="border-b border-[#E5E7EB] bg-[#F6F7F9] text-[#5B6675]">
                   <tr>
-                    <th className="px-2.5 py-2.5 text-right font-medium">CE OI / Chg</th>
+                    <th className="px-3 py-3 text-right font-medium">CE OI / Chg</th>
                     {(cols.iv || cols.delta || cols.theta || cols.gamma || cols.vega) && (
-                      <th className="px-2.5 py-2.5 text-right font-medium">CE Greeks</th>
+                      <th className="px-3 py-3 text-right font-medium">CE Greeks</th>
                     )}
-                    {cols.spread && <th className="px-2.5 py-2.5 text-right font-medium">Spr%</th>}
-                    <th className="px-2.5 py-2.5 text-right font-medium text-[#00B386]">CE LTP</th>
-                    <th className="px-3 py-2.5 text-center font-semibold text-white bg-[#0B0E14]">Strike / Depth</th>
-                    <th className="px-2.5 py-2.5 text-left font-medium text-[#EB5B3C]">PE LTP</th>
-                    {cols.spread && <th className="px-2.5 py-2.5 text-left font-medium">Spr%</th>}
+                    {cols.spread && <th className="px-3 py-3 text-right font-medium">Spread</th>}
+                    <th className="px-3 py-3 text-right font-medium">CE LTP</th>
+                    <th className="px-3 py-3 text-center font-semibold text-[#1B2430]">Strike / Depth</th>
+                    <th className="px-3 py-3 text-left font-medium">PE LTP</th>
+                    {cols.spread && <th className="px-3 py-3 text-left font-medium">Spread</th>}
                     {(cols.iv || cols.delta || cols.theta || cols.gamma || cols.vega) && (
-                      <th className="px-2.5 py-2.5 text-left font-medium">PE Greeks</th>
+                      <th className="px-3 py-3 text-left font-medium">PE Greeks</th>
                     )}
-                    <th className="px-2.5 py-2.5 text-left font-medium">PE OI / Chg</th>
+                    <th className="px-3 py-3 text-left font-medium">PE OI / Chg</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E222D] font-mono tabular-nums">
+                <tbody className="divide-y divide-[#E5E7EB] tabular-nums">
                   {rows.map(({strike, ce, pe}) => {
                     const isAtm = ce?.moneyness === 'ATM' || pe?.moneyness === 'ATM';
                     const isSup = snap.oiSupportStrike === strike;
@@ -876,128 +945,107 @@ export const OptionChainView: React.FC<{
 
                     return (
                       <React.Fragment key={strike}>
-                        <tr className={`transition ${isAtm ? 'bg-[#5D20D3]/12' : 'hover:bg-[#1A1F2E]/50'}`}>
-                          {/* CE OI + Horizontal Progress Bar */}
-                          <td className="px-2.5 py-2 text-right relative min-w-[110px]">
-                            <div className="absolute right-0 top-1 bottom-1 bg-[#EB5B3C]/12 pointer-events-none" style={{width: `${ceBar}%`}} />
-                            <div className="relative text-slate-200">{ce ? `${(ce.oi / 1000).toFixed(0)}k` : '—'}</div>
-                            <div className={`relative text-[10px] ${(ce?.oiChange ?? 0) >= 0 ? 'text-[#EB5B3C]' : 'text-[#00B386]'}`}>
+                        <tr className={isAtm ? 'bg-[#EEF2FF]/70' : 'hover:bg-[#F6F7F9]/60'}>
+                          <td className="px-3 py-2.5 text-right relative min-w-[110px]">
+                            <div className="absolute right-0 top-1.5 bottom-1.5 bg-[#E5E7EB]/60 pointer-events-none" style={{width: `${ceBar}%`}} />
+                            <div className="relative text-[#1B2430]">{ce ? `${(ce.oi / 1000).toFixed(0)}k` : '—'}</div>
+                            <div className="relative text-[11px] text-[#5B6675]">
                               {ce ? `${ce.oiChange >= 0 ? '+' : ''}${(ce.oiChange / 1000).toFixed(1)}k` : ''}
                             </div>
                           </td>
                           {showGreeks && (
-                            <td className="px-2.5 py-2 text-right text-[10px] text-slate-400 whitespace-nowrap">
+                            <td className="px-3 py-2.5 text-right text-[11px] text-[#5B6675] whitespace-nowrap">
                               {greekStr(ce)}
                             </td>
                           )}
                           {cols.spread && (
-                            <td className="px-2.5 py-2 text-right text-slate-400">
+                            <td className="px-3 py-2.5 text-right text-[#5B6675]">
                               {ce?.spreadPct !== null && ce?.spreadPct !== undefined ? `${ce.spreadPct}%` : '—'}
                             </td>
                           )}
-                          <td className="px-2.5 py-2 text-right whitespace-nowrap">
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
                             {ce ? (
-                              <div className="inline-flex items-center gap-1">
+                              <div className="inline-flex items-center gap-1.5">
                                 <button
-                                  onClick={() =>
-                                    onPinItem({
-                                      symbol: ce.symbol,
-                                      instrumentId: instId,
-                                      side: 'CE',
-                                      kind: 'OPTIONS',
-                                    })
-                                  }
+                                  onClick={() => onPinItem({symbol: ce.symbol, instrumentId: instId, side: 'CE', kind: 'OPTIONS'})}
                                   title={`Pin ${ce.symbol} to Watchlist #${activeWatchlistTab}`}
-                                  className="rounded p-1 text-slate-500 hover:text-[#A855F7] hover:bg-[#5D20D3]/15"
+                                  className="rounded p-1 text-[#5B6675] hover:text-[#4F46E5]"
                                 >
-                                  <Pin className="h-3 w-3" />
+                                  <Pin className="h-3.5 w-3.5" />
                                 </button>
                                 <button
-                                  onClick={() =>
-                                    onLoadTicket({instrumentId: instId, symbol: ce.symbol, side: 'CE', price: ce.ltp})
-                                  }
-                                  className="rounded-lg border border-[#00B386]/45 bg-[#00B386]/15 px-2.5 py-1 font-semibold text-[#00B386] hover:bg-[#00B386]/25"
+                                  onClick={() => onLoadTicket({instrumentId: instId, symbol: ce.symbol, side: 'CE', price: ce.ltp})}
+                                  className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1 font-semibold text-[#1B2430] hover:border-[#4F46E5] hover:text-[#4F46E5]"
                                 >
                                   {formatNum(ce.ltp)}
                                 </button>
                               </div>
                             ) : '—'}
                           </td>
-                          {/* Strike + Depth Drawer Toggle + OI Wall Tags */}
-                          <td className="px-3 py-2 text-center bg-[#0B0E14] whitespace-nowrap">
+                          <td className="px-3 py-2.5 text-center bg-[#F6F7F9]/70 whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1.5">
-                              <span className="font-semibold text-white">{strike}</span>
+                              <span className="font-semibold text-[#1B2430]">{strike}</span>
                               <button
                                 onClick={() => setDepthStrike(expanded ? null : strike)}
-                                title="Toggle Top-5 Bid/Ask Level-2 Depth"
-                                className={`rounded p-1 border transition ${
+                                title="View Top-5 Bid/Ask depth"
+                                className={`rounded p-1 border transition-colors ${
                                   expanded
-                                    ? 'border-[#5D20D3] bg-[#5D20D3]/25 text-white'
-                                    : 'border-[#1E222D] text-slate-400 hover:text-white'
+                                    ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
+                                    : 'border-[#E5E7EB] bg-white text-[#5B6675] hover:text-[#1B2430]'
                                 }`}
                               >
                                 <BookOpen className="h-3 w-3" />
                               </button>
                             </div>
-                            <div className="flex items-center justify-center gap-1 mt-0.5 text-[9px] font-sans font-semibold">
-                              {isAtm && <span className="text-[#A855F7]">ATM</span>}
-                              {isRes && <span className="text-[#EB5B3C]">RES WALL</span>}
-                              {isSup && <span className="text-[#00B386]">SUP WALL</span>}
-                            </div>
+                            {(isAtm || isRes || isSup) && (
+                              <div className="mt-0.5 text-[10px] font-medium text-[#4F46E5]">
+                                {isAtm ? 'ATM' : isRes ? 'Resistance' : 'Support'}
+                              </div>
+                            )}
                           </td>
-                          <td className="px-2.5 py-2 text-left whitespace-nowrap">
+                          <td className="px-3 py-2.5 text-left whitespace-nowrap">
                             {pe ? (
-                              <div className="inline-flex items-center gap-1">
+                              <div className="inline-flex items-center gap-1.5">
                                 <button
-                                  onClick={() =>
-                                    onLoadTicket({instrumentId: instId, symbol: pe.symbol, side: 'PE', price: pe.ltp})
-                                  }
-                                  className="rounded-lg border border-[#EB5B3C]/45 bg-[#EB5B3C]/15 px-2.5 py-1 font-semibold text-[#EB5B3C] hover:bg-[#EB5B3C]/25"
+                                  onClick={() => onLoadTicket({instrumentId: instId, symbol: pe.symbol, side: 'PE', price: pe.ltp})}
+                                  className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1 font-semibold text-[#1B2430] hover:border-[#4F46E5] hover:text-[#4F46E5]"
                                 >
                                   {formatNum(pe.ltp)}
                                 </button>
                                 <button
-                                  onClick={() =>
-                                    onPinItem({
-                                      symbol: pe.symbol,
-                                      instrumentId: instId,
-                                      side: 'PE',
-                                      kind: 'OPTIONS',
-                                    })
-                                  }
+                                  onClick={() => onPinItem({symbol: pe.symbol, instrumentId: instId, side: 'PE', kind: 'OPTIONS'})}
                                   title={`Pin ${pe.symbol} to Watchlist #${activeWatchlistTab}`}
-                                  className="rounded p-1 text-slate-500 hover:text-[#A855F7] hover:bg-[#5D20D3]/15"
+                                  className="rounded p-1 text-[#5B6675] hover:text-[#4F46E5]"
                                 >
-                                  <Pin className="h-3 w-3" />
+                                  <Pin className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                             ) : '—'}
                           </td>
                           {cols.spread && (
-                            <td className="px-2.5 py-2 text-left text-slate-400">
+                            <td className="px-3 py-2.5 text-left text-[#5B6675]">
                               {pe?.spreadPct !== null && pe?.spreadPct !== undefined ? `${pe.spreadPct}%` : '—'}
                             </td>
                           )}
                           {showGreeks && (
-                            <td className="px-2.5 py-2 text-left text-[10px] text-slate-400 whitespace-nowrap">
+                            <td className="px-3 py-2.5 text-left text-[11px] text-[#5B6675] whitespace-nowrap">
                               {greekStr(pe)}
                             </td>
                           )}
-                          {/* PE OI + Horizontal Progress Bar */}
-                          <td className="px-2.5 py-2 text-left relative min-w-[110px]">
-                            <div className="absolute left-0 top-1 bottom-1 bg-[#00B386]/12 pointer-events-none" style={{width: `${peBar}%`}} />
-                            <div className="relative text-slate-200">{pe ? `${(pe.oi / 1000).toFixed(0)}k` : '—'}</div>
-                            <div className={`relative text-[10px] ${(pe?.oiChange ?? 0) >= 0 ? 'text-[#00B386]' : 'text-[#EB5B3C]'}`}>
+                          <td className="px-3 py-2.5 text-left relative min-w-[110px]">
+                            <div className="absolute left-0 top-1.5 bottom-1.5 bg-[#E5E7EB]/60 pointer-events-none" style={{width: `${peBar}%`}} />
+                            <div className="relative text-[#1B2430]">{pe ? `${(pe.oi / 1000).toFixed(0)}k` : '—'}</div>
+                            <div className="relative text-[11px] text-[#5B6675]">
                               {pe ? `${pe.oiChange >= 0 ? '+' : ''}${(pe.oiChange / 1000).toFixed(1)}k` : ''}
                             </div>
                           </td>
                         </tr>
                         {expanded && (
                           <tr>
-                            <td colSpan={9} className="bg-[#0D1017] p-3 border-b border-[#1E222D]">
+                            <td colSpan={9} className="bg-[#F6F7F9] p-3">
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                {renderDepthPanel(ce, 'CE DEPTH', true)}
-                                {renderDepthPanel(pe, 'PE DEPTH', false)}
+                                {renderDepthPanel(ce, 'CE Depth')}
+                                {renderDepthPanel(pe, 'PE Depth')}
                               </div>
                             </td>
                           </tr>
